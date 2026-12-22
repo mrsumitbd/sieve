@@ -73,10 +73,10 @@ class SIEVEConfig(BaseModel):
         )
     )
 
-    # --- LLM-generated code ---
-    annotate_llm_score: bool = Field(
+    # --- Agent-authored code ---
+    annotate_agent_score: bool = Field(
         default=False,
-        description="Annotate each record with P(LLM-generated). Default: False. Classifier weights are downloaded from the Hugging Face Hub on first use (hf_token, or the HF_TOKEN env var in the CLI, is optional)"
+        description="Annotate each record with P(agent-authored), the estimated probability that an AI coding agent wrote it, and the characteristics behind that score. Default: False. The detector is downloaded from the Hugging Face Hub on first use (hf_token, or the HF_TOKEN env var in the CLI, is optional)"
     )
     export_ast: bool = Field(
         default=False,

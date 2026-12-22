@@ -17,7 +17,7 @@ pinned: false
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![Languages](https://img.shields.io/badge/languages-Python%20%7C%20Java%20%7C%20JavaScript%20%7C%20C%2B%2B-orange?style=flat-square)
 
-SIEVE is a parameterized GitHub corpus builder for software engineering research. It lets you curate high-quality code datasets from public repositories with full control over language, recency, repository quality, and extraction granularity — for LLM evaluation, dependency analysis, structural studies of AI-generated code, or general-purpose corpus building.
+SIEVE is a parameterized GitHub corpus builder for software engineering research. It lets you curate high-quality code datasets from public repositories with full control over language, recency, repository quality, and extraction granularity — for LLM evaluation, dependency analysis, structural studies of agent-authored code, or general-purpose corpus building.
 
 **Live demo:** https://mrahman2025-sieve.hf.space
 
@@ -102,7 +102,7 @@ Generate a classic token at [github.com/settings/tokens](https://github.com/sett
 ```bash
 export GITHUB_TOKEN=<your token>       # or: cp .env.example .env and fill in GITHUB_TOKEN
 ```
-The CLI also reads `HF_TOKEN` (optional, only for `--annotate-llm-score`). The web UI reads neither variable: paste the GitHub token into its sidebar.
+The CLI also reads `HF_TOKEN` (optional, only for `--annotate-agent-score`). The web UI reads neither variable: paste the GitHub token into its sidebar.
 
 ---
 
@@ -156,7 +156,7 @@ sieve run --language Python \
           --start-date 2024-06-01 --end-date 2025-06-01 \
           --min-stars 50 --min-contributors 5 \
           --max-repos 20 --max-functions 30 --max-classes 30 \
-          --engineered-only --annotate-llm-score \
+          --engineered-only --annotate-agent-score \
           --output-dir ./my_corpus
 ```
 
@@ -174,7 +174,7 @@ sieve run --language Python \
   "max_functions": 30,
   "max_classes": 30,
   "engineered_only": true,
-  "annotate_llm_score": true,
+  "annotate_agent_score": true,
   "output_dir": "./my_corpus"
 }
 ```
@@ -203,7 +203,7 @@ config = SIEVEConfig(
     max_functions=30,
     max_classes=30,
     engineered_only=True,
-    annotate_llm_score=True,
+    annotate_agent_score=True,
     output_dir="./my_corpus",
     github_token=os.environ.get("GITHUB_TOKEN"),   # the API does not read the environment by itself
 )
@@ -217,11 +217,13 @@ The run writes `functions.jsonl`, `classes.jsonl` and `manifest.json` to `./my_c
 
 ---
 
-## AI-Generated-Code Score
+## Agent-Authored Code Score
 
-`annotate_llm_score` adds `llm_score` to each record: the estimated probability that the snippet is AI-generated, from a fine-tuned [CodeBERT](https://huggingface.co/microsoft/codebert-base) classifier. The classifier weights are hosted on the Hugging Face Hub at **[mrahman2025/sieve-llm-classifier](https://huggingface.co/mrahman2025/sieve-llm-classifier)** (`best_model.pt`). They are downloaded on first use and cached; if `src/sieve/models/artifacts/best_model.pt` exists it is used instead.
+`annotate_agent_score` adds `agent_score` to each record: P(agent-authored), the detector's estimated probability that an AI coding agent wrote the snippet. Every score comes with its reasons: `agent_score_reasons` lists the 5 named characteristics (comment style, name length, type hints, `const` and so on) that moved the score most, with their values and points, and `agent_score_deep_model` gives the points the deep model adds on top of them. The points add up exactly to the score.
 
-`llm_score` is a probabilistic signal, not evidence of authorship. The classifier was trained on code from nine LLMs and evaluated on a held-out set that shares its generators with the training data, so that evaluation does not show how the score behaves on code from other LLMs. See the **About the Classifier** page and the Documentation page (*AI-Generated-Code Score*) for how scoring runs and its limits.
+The detector combines a contrastive UniXcoder model with one gradient-boosted tree model per language over about 35 named characteristics. It was trained on equal numbers of human snippets (commits before 29 June 2021) and agent-committed snippets (2025 onward); in five-fold cross-validation grouped by repository its AUROC is 0.96 (Python), 0.95 (JavaScript), 0.90 (C++) and 0.89 (Java). Its files are in the `agent-detector/` folder of **[mrahman2025/sieve-llm-classifier](https://huggingface.co/mrahman2025/sieve-llm-classifier)** on the Hugging Face Hub; SIEVE downloads a pinned revision on first use, checks it against its SHA-256 sums and caches it.
+
+`agent_score` is a probability, not a label. A high score does not mean an agent wrote the code, or wrote all of it, and the reasons explain the detector's decision, not who wrote the code. Scores assume a 50/50 mix of human and agent code, so they rank snippets rather than estimate the share of agent code in a corpus. See the **About the Detector** page and the Documentation page (*Agent-Authored Code Score*) for how scoring runs and its limits.
 
 ---
 
@@ -241,14 +243,14 @@ The run writes `functions.jsonl`, `classes.jsonl` and `manifest.json` to `./my_c
 | `max_classes` | `--max-classes` | none; web UI: 30 | Cap on total extracted classes, stratified by repository. Same rules as `max_repos` |
 | `granularity` | `--granularity function\|class\|both` | both (a list in the config file) | What to extract. Web UI: the **Extract functions** and **Extract classes** checkboxes. At least one is required |
 | `engineered_only` | `--engineered-only` / `--no-engineered-only` | off | Engineered project filter (Xiao et al., 2025; in the spirit of Reaper, Munaiah et al., 2017). See the notes below |
-| `annotate_llm_score` | `--annotate-llm-score` / `--no-annotate-llm-score` | off | Score each record with P(AI-generated) using a CodeBERT classifier. Weights are downloaded from the Hugging Face Hub on first use |
+| `annotate_agent_score` | `--annotate-agent-score` / `--no-annotate-agent-score` | off | Score each record with P(agent-authored) and the reasons behind it. The detector is downloaded from the Hugging Face Hub on first use |
 | `export_ast` | `--export-ast` / `--no-export-ast` | off | Include the full AST as nested JSON in every record (large). `ast_depth`, `ast_num_nodes` and `ast_node_types` are always exported. Web UI: **Export Full AST** |
 | `deduplicate` | `--deduplicate` / `--no-deduplicate` | off in every interface | MinHash near-duplicate removal |
 | `dedup_threshold` | `--dedup-threshold` | 0.8 | Jaccard similarity threshold, 0 to 1 (web UI slider: 0.5 to 1.0). Used only when deduplication is on |
 | `output_dir` | `--output-dir` | `./sieve_output` | Output directory. The web UI writes to a temporary directory and offers downloads |
 | `export_format` | `--export-format` | `jsonl` | `jsonl`, `parquet` or `both` |
 | `github_token` | `--github-token`, or the `GITHUB_TOKEN` environment variable | none | GitHub token. Without one GitHub allows 60 requests per hour |
-| `hf_token` | none; the `HF_TOKEN` environment variable | none | Hugging Face token, optional, only used with `annotate_llm_score` |
+| `hf_token` | none; the `HF_TOKEN` environment variable | none | Hugging Face token, optional, only used with `annotate_agent_score` |
 | `wait_for_rate_limit` | `--wait-for-rate-limit` / `--no-wait-for-rate-limit` | off | Sleep until a GitHub rate limit resets and carry on, instead of stopping. Not available in the web UI |
 
 Notes:
@@ -285,8 +287,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "is_method": false,
   "parent_class": null,
   "commit_sha": "a1b2c3d4...",
-  "llm_score": 0.12,
-  "llm_score_truncated": false,
+  "agent_score": 0.12,
+  "agent_score_truncated": false,
   "ast_depth": 8,
   "ast_num_nodes": 54,
   "ast_node_types": {"function_definition": 1, "return_statement": 1},
@@ -318,8 +320,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "start_line": 10,
   "end_line": 45,
   "commit_sha": "a1b2c3d4...",
-  "llm_score": 0.31,
-  "llm_score_truncated": false,
+  "agent_score": 0.31,
+  "agent_score_truncated": false,
   "cyclomatic_complexity": 5,
   "maintainability_index": 68.1
 }
@@ -329,11 +331,11 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
 
 A JSON file capturing the config (never any token), per-repo metadata and summary statistics. Share it so others can see how the corpus was built (a rerun can give a different corpus, see *Known Limitations*). The full layout, with the fields that can be `null`, is under *manifest.json Layout* on the Documentation page. It records:
 
-- `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_llm_scored`, `total_llm_score_truncated`).
+- `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_agent_scored`, `total_agent_score_truncated`).
 - `discovery`: whether the repository search covered everything that matched, the windows it used, single days that held more than 1,000 repositories, repositories dropped because their contributors could not be fetched, and how long the run waited on rate limits.
 - `extraction`: the directory names extraction skips and how many source files that skipped.
 
-`llm_score_truncated` is `true` for a record whose score reflects only its first 512 tokens, and `null` when the record was not scored.
+`agent_score_truncated` is `true` for a record whose score reflects only its first 512 tokens, and `null` when the record was not scored.
 
 ---
 
@@ -386,7 +388,7 @@ The full list is on the Documentation page. In short:
 - **Skipped directories.** `vendor`, `vendored`, `third_party`, `third-party`, `site-packages`, `node_modules`, `dist`, `build`, `venv`, `.venv`, `.tox` and `.eggs` are skipped, at any depth. `external` and `env` are not skipped.
 - **Test-file rules are not language-specific.** A file name that starts with `Test` is dropped in every language (so `Testimonials.js` too), and `test/`, `tests/`, `__tests__/`, `spec/` and `specs/` directories are skipped. `*Tests.java`, `*IT.java`, `*.test.jsx` and `foo_test.h` are not treated as tests.
 - **A narrow Pass 1 / Pass 2 gap.** Pass 1 counts exactly what Pass 2 extracts, except that a file which parses but fails while its records are built is counted in Pass 1 and dropped in Pass 2.
-- **The AI-generation score is an estimate.** It is a probabilistic signal, not evidence of authorship, and its evaluation does not cover LLMs outside the training data.
+- **The agent score is an estimate.** It is a probability, not evidence of authorship; it assumes a 50/50 mix of human and agent code, and its accuracy on future agents is unknown.
 - **Sequential processing.** Repositories are processed one after another, not in parallel, so large runs are slow.
 - **C++ parsing is slower than other languages.** C++ extraction takes 2–5× longer than Python, Java or JavaScript repositories of comparable size. This is a known limitation of `tree-sitter-cpp`: C++ has syntactic ambiguities (e.g. `a * b` can be a multiplication or a pointer declaration) that require Generalized LR (GLR) parsing, which is more expensive than the deterministic LR(1) parsing used for the other languages.
 
@@ -400,7 +402,7 @@ The full list is on the Documentation page. In short:
 
 ## Documentation
 
-The web UI has a **Documentation** page and an **About the Classifier** page in its sidebar (on the [live demo](https://mrahman2025-sieve.hf.space), or locally with `streamlit run src/sieve/ui/Home.py`). The Documentation page covers every parameter, the record schemas, the 22 metrics, the engineered-project filter, deduplication, the `manifest.json` layout, dependency extraction, the architecture and how to extend SIEVE. The **FAQ** page answers common questions.
+The web UI has a **Documentation** page and an **About the Detector** page in its sidebar (on the [live demo](https://mrahman2025-sieve.hf.space), or locally with `streamlit run src/sieve/ui/Home.py`). The Documentation page covers every parameter, the record schemas, the 22 metrics, the engineered-project filter, deduplication, the `manifest.json` layout, dependency extraction, the architecture and how to extend SIEVE. The **FAQ** page answers common questions.
 
 ---
 

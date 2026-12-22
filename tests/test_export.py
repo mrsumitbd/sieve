@@ -19,13 +19,15 @@ FUNCTION_COLUMNS = {
     "repo", "file_path", "language", "func_name", "parameters",
     "return_annotation", "docstring", "source_code", "signature",
     "used_imports", "start_line", "end_line", "is_method",
-    "parent_class", "decorators", "llm_score", "llm_score_truncated",
+    "parent_class", "decorators", "agent_score", "agent_score_truncated",
+    "agent_score_reasons", "agent_score_deep_model",
 }
 CLASS_COLUMNS = {
     "repo", "file_path", "language", "class_name", "parent_classes",
     "method_names", "method_count", "has_constructor", "docstring",
     "source_code", "skeleton", "decorators", "used_imports",
-    "start_line", "end_line", "llm_score", "llm_score_truncated",
+    "start_line", "end_line", "agent_score", "agent_score_truncated",
+    "agent_score_reasons", "agent_score_deep_model",
 }
 
 _SAMPLE_CODE = """
@@ -181,22 +183,22 @@ class TestManifest:
 
 
 
-# ─── llm_score_truncated ──────────────────────────────────────────────────────
+# ─── agent_score_truncated ──────────────────────────────────────────────────────
 
 def _scored(records, flags):
     """Give each record a score and the next truncation flag (None = not scored)."""
     for rec, flag in zip(records, flags):
-        rec.llm_score = None if flag is None else 0.5
-        rec.llm_score_truncated = flag
+        rec.agent_score = None if flag is None else 0.5
+        rec.agent_score_truncated = flag
     return records
 
 
-class TestLlmScoreTruncatedExport:
+class TestAgentScoreTruncatedExport:
     def test_unscored_records_export_null(self, tmp_path, sample_records):
         funcs, classes = sample_records
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         rows = [json.loads(l) for l in Path(paths["functions_jsonl"]).read_text().splitlines() if l]
-        assert rows and all(r["llm_score_truncated"] is None for r in rows)
+        assert rows and all(r["agent_score_truncated"] is None for r in rows)
 
     def test_jsonl_preserves_true_false_null(self, tmp_path, sample_records):
         funcs, classes = sample_records
@@ -204,7 +206,7 @@ class TestLlmScoreTruncatedExport:
         _scored(funcs, flags)
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         rows = [json.loads(l) for l in Path(paths["functions_jsonl"]).read_text().splitlines() if l]
-        assert [r["llm_score_truncated"] for r in rows] == flags
+        assert [r["agent_score_truncated"] for r in rows] == flags
 
     def test_parquet_column_is_nullable_boolean(self, tmp_path, sample_records):
         pl = pytest.importorskip("polars")
@@ -213,79 +215,136 @@ class TestLlmScoreTruncatedExport:
         _scored(funcs, flags)
         paths = export_dataset(funcs, classes, str(tmp_path), "parquet", _CONFIG, _REPO_META)
         df = pl.read_parquet(paths["functions_parquet"])
-        assert df.schema["llm_score_truncated"] == pl.Boolean
-        assert df["llm_score_truncated"].to_list() == flags
+        assert df.schema["agent_score_truncated"] == pl.Boolean
+        assert df["agent_score_truncated"].to_list() == flags
 
     def test_parquet_all_unscored_still_writes_and_reads(self, tmp_path, sample_records):
         pl = pytest.importorskip("polars")
         funcs, classes = sample_records
         paths = export_dataset(funcs, classes, str(tmp_path), "parquet", _CONFIG, _REPO_META)
         df = pl.read_parquet(paths["classes_parquet"])
-        assert df["llm_score_truncated"].null_count() == len(classes)
+        assert df["agent_score_truncated"].null_count() == len(classes)
 
     def test_manifest_counts_only_true(self, tmp_path, sample_records):
         funcs, classes = sample_records
         _scored(funcs, [True, False, None, True, True][:len(funcs)])
         _scored(classes, [True, False][:len(classes)])
-        expected = sum(1 for r in funcs + classes if r.llm_score_truncated is True)
+        expected = sum(1 for r in funcs + classes if r.agent_score_truncated is True)
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         manifest = json.loads(Path(paths["manifest"]).read_text())
-        assert manifest["summary"]["total_llm_score_truncated"] == expected
+        assert manifest["summary"]["total_agent_score_truncated"] == expected
         assert expected > 0
 
     def test_manifest_count_is_zero_when_nothing_scored(self, tmp_path, sample_records):
         funcs, classes = sample_records
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         manifest = json.loads(Path(paths["manifest"]).read_text())
-        assert manifest["summary"]["total_llm_score_truncated"] == 0
+        assert manifest["summary"]["total_agent_score_truncated"] == 0
 
     def test_manifest_keeps_existing_summary_keys(self, tmp_path, sample_records):
         funcs, classes = sample_records
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         summary = json.loads(Path(paths["manifest"]).read_text())["summary"]
         assert {"total_repos", "total_functions", "total_classes"} <= set(summary)
-        assert {"total_llm_scored", "total_llm_score_truncated"} <= set(summary)
+        assert {"total_agent_scored", "total_agent_score_truncated"} <= set(summary)
 
 
-# ─── total_llm_scored ─────────────────────────────────────────────────────────
+# ─── total_agent_scored ─────────────────────────────────────────────────────────
 
 class TestLlmScoredCount:
     def test_counts_records_with_a_non_null_score(self, tmp_path, sample_records):
         funcs, classes = sample_records
         _scored(funcs, [True, None, False, None, False][:len(funcs)])
         _scored(classes, [None, False][:len(classes)])
-        expected = sum(1 for r in funcs + classes if r.llm_score is not None)
+        expected = sum(1 for r in funcs + classes if r.agent_score is not None)
         assert 0 < expected < len(funcs) + len(classes)      # some scored, some not
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         manifest = json.loads(Path(paths["manifest"]).read_text())
-        assert manifest["summary"]["total_llm_scored"] == expected
+        assert manifest["summary"]["total_agent_scored"] == expected
 
     def test_zero_when_nothing_scored(self, tmp_path, sample_records):
         funcs, classes = sample_records
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         manifest = json.loads(Path(paths["manifest"]).read_text())
-        assert manifest["summary"]["total_llm_scored"] == 0
+        assert manifest["summary"]["total_agent_scored"] == 0
 
     def test_score_of_zero_still_counts_as_scored(self, tmp_path, sample_records):
         """0.0 is a real score; only None means unscored."""
         funcs, classes = sample_records
         for r in funcs + classes:
-            r.llm_score, r.llm_score_truncated = 0.0, False
+            r.agent_score, r.agent_score_truncated = 0.0, False
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         manifest = json.loads(Path(paths["manifest"]).read_text())
-        assert manifest["summary"]["total_llm_scored"] == len(funcs) + len(classes)
+        assert manifest["summary"]["total_agent_scored"] == len(funcs) + len(classes)
 
     def test_truncated_never_exceeds_scored(self, tmp_path, sample_records):
         funcs, classes = sample_records
         _scored(funcs, [True, True, None, True, False][:len(funcs)])
         paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
         summary = json.loads(Path(paths["manifest"]).read_text())["summary"]
-        assert summary["total_llm_score_truncated"] <= summary["total_llm_scored"]
+        assert summary["total_agent_score_truncated"] <= summary["total_agent_scored"]
 
     def test_helper_counts_non_null_scores(self, sample_records):
-        from sieve.core.export import count_llm_scored
+        from sieve.core.export import count_agent_scored
         funcs, classes = sample_records
-        assert count_llm_scored(funcs + classes) == 0
+        assert count_agent_scored(funcs + classes) == 0
         _scored(funcs, [False, None, False, None, False][:len(funcs)])
-        assert count_llm_scored(funcs) == sum(1 for r in funcs if r.llm_score is not None)
-        assert count_llm_scored([]) == 0
+        assert count_agent_scored(funcs) == sum(1 for r in funcs if r.agent_score is not None)
+        assert count_agent_scored([]) == 0
+
+
+# ─── agent_score_reasons and the manifest note ────────────────────────────────
+
+_REASONS = [
+    {"characteristic": "type hints", "value": 0.43, "points": 0.94},
+    {"characteristic": "name length", "value": 5.4, "points": -0.38},
+]
+
+
+def _explained(records):
+    for i, rec in enumerate(records):
+        rec.agent_score = 0.8
+        rec.agent_score_truncated = False
+        rec.agent_score_reasons = [dict(r, points=r["points"] + i) for r in _REASONS]
+        rec.agent_score_deep_model = 1.5 + i
+    return records
+
+
+class TestAgentScoreReasonsExport:
+    def test_jsonl_keeps_reasons_as_a_list_of_objects(self, tmp_path, sample_records):
+        funcs, classes = sample_records
+        _explained(funcs)
+        paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
+        rows = [json.loads(l) for l in Path(paths["functions_jsonl"]).read_text().splitlines() if l]
+        assert [r["agent_score_reasons"] for r in rows] == [f.agent_score_reasons for f in funcs]
+        assert [r["agent_score_deep_model"] for r in rows] == [f.agent_score_deep_model for f in funcs]
+
+    def test_parquet_stores_reasons_as_json_text(self, tmp_path, sample_records):
+        pl = pytest.importorskip("polars")
+        funcs, classes = sample_records
+        _explained(funcs)
+        paths = export_dataset(funcs, classes, str(tmp_path), "parquet", _CONFIG, _REPO_META)
+        df = pl.read_parquet(paths["functions_parquet"])
+        assert [json.loads(v) for v in df["agent_score_reasons"].to_list()] == [f.agent_score_reasons for f in funcs]
+
+    def test_unscored_records_export_null_reasons(self, tmp_path, sample_records):
+        funcs, classes = sample_records
+        paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
+        rows = [json.loads(l) for l in Path(paths["classes_jsonl"]).read_text().splitlines() if l]
+        assert rows and all(r["agent_score_reasons"] is None and r["agent_score_deep_model"] is None for r in rows)
+
+    def test_manifest_describes_the_detector_when_records_were_scored(self, tmp_path, sample_records):
+        from sieve.models.agent_detector import HF_REVISION, LIMITATIONS
+        funcs, classes = sample_records
+        _explained(funcs)
+        paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
+        note = json.loads(Path(paths["manifest"]).read_text())["agent_score"]
+        assert note["revision"] == HF_REVISION
+        assert HF_REVISION in note["detector"]
+        assert note["limitations"] == LIMITATIONS
+        assert "P(agent-authored)" in note["meaning"]
+
+    def test_manifest_has_no_detector_note_when_nothing_was_scored(self, tmp_path, sample_records):
+        funcs, classes = sample_records
+        paths = export_dataset(funcs, classes, str(tmp_path), "jsonl", _CONFIG, _REPO_META)
+        assert "agent_score" not in json.loads(Path(paths["manifest"]).read_text())

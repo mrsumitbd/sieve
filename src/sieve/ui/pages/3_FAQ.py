@@ -25,8 +25,8 @@ with st.expander("What is SIEVE?"):
     parameterized GitHub corpus builder for software engineering research. It
     discovers repositories, extracts function- and class-level code snippets,
     deduplicates them, and annotates each with structural code metrics, parsed
-    dependency information, and — optionally — an AI-generation likelihood
-    score (`llm_score`) and full AST features.
+    dependency information, and — optionally — P(agent-authored) with the
+    reasons behind it (`agent_score`) and full AST features.
 
     Rather than a static, pre-built dataset, SIEVE is a *tool* you run with
     your own settings to build the corpus a given study needs: **contamination-aware
@@ -136,8 +136,8 @@ with st.expander("What does 'contamination-aware' mean?"):
     1. **Temporal filtering** — only collecting repositories whose *creation date*
        falls after the training cutoff or release date of the LLMs under study
        (configurable via Start/End Date).
-    2. **LLM Score annotation** — scoring each extracted snippet with
-       P(AI-generated), so researchers can further filter or stratify by origin.
+    2. **Agent score annotation** — scoring each extracted snippet with
+       P(agent-authored), so researchers can further filter or stratify by origin.
 
     **What this does and does not establish:** the creation-date filter shows that
     a repository is newer than a given date. It does not prove that each snippet
@@ -221,59 +221,55 @@ with st.expander("How do I know the repository list is complete?"):
     Contributor counts are exact and exclude bots; `null` means GitHub would not list the contributors.
     """)
 
-# ── LLM Score ─────────────────────────────────────────────────────────────────
+# ── Agent Score ───────────────────────────────────────────────────────────────
 
-st.subheader("LLM Score")
+st.subheader("Agent Score")
 
-with st.expander("What is the LLM Score?"):
+with st.expander("What is the agent score?"):
     st.markdown("""
-    Each extracted snippet can be annotated with `llm_score` — a probability
-    in [0, 1] indicating how likely the snippet is to have been AI-generated
-    rather than human-written.
+    Each extracted snippet can be annotated with `agent_score`: P(agent-authored), the detector's
+    estimated probability, in [0, 1], that an AI coding agent wrote the snippet. It is a probability,
+    not a label.
 
-    - **Score near 0** → likely human-written
-    - **Score near 1** → likely AI-generated
+    - **Score near 0** → looks human-written
+    - **Score near 1** → looks agent-authored
 
-    This is produced by a fine-tuned
-    [CodeBERT](https://huggingface.co/microsoft/codebert-base) classifier trained
-    on 114,186 labeled samples across Python, Java, JavaScript, and C++.
+    Every score comes with its reasons: `agent_score_reasons` lists the 5 named characteristics (such
+    as type hints, comment style or name length) that moved the score most, with their values and
+    points, and `agent_score_deep_model` gives the share the deep model adds on top of them.
     """)
 
-with st.expander("How accurate is the LLM Score?"):
+with st.expander("How accurate is the agent score?"):
     st.markdown("""
-    On a held-out test set of 11,419 samples:
+    In five-fold cross-validation grouped by repository (no repository in both training and test):
 
-    | Metric | Value |
-    |---|---|
-    | Accuracy | 94.42% |
-    | F1 | 94.78% |
-    | Precision | 92.57% |
-    | Recall | 97.09% |
-    | AUROC | 99.02% |
+    | Language | AUROC | Human F1 | Agent F1 |
+    |---|---|---|---|
+    | Python | 0.962 | 90.7 | 90.7 |
+    | JavaScript | 0.946 | 88.2 | 88.1 |
+    | C++ | 0.896 | 82.1 | 81.6 |
+    | Java | 0.886 | 80.8 | 80.2 |
 
-    Performance is consistent across all four languages (F1 range: 0.94–0.95).
-    See the **About the Classifier** page for full details.
+    See the **About the Detector** page for the training data and the age check.
     """)
 
-with st.expander("Does a high LLM Score show that an LLM wrote the code?"):
+with st.expander("Does a high agent score show that an agent wrote the code?"):
     st.markdown("""
-    No. `llm_score` is a probabilistic signal, not evidence of authorship. A high score means the snippet
-    resembles the AI-generated examples the classifier was trained on; a low score does not show that a
-    person wrote it.
+    No. A high score does not mean an agent wrote the code, or wrote all of it, and a low score does
+    not show that a person did. The reasons explain the detector's decision, not who wrote the code.
 
-    The classifier was trained on code from nine LLMs and evaluated on a held-out split of the same
-    dataset, so the AI-generated test examples come from the same generators as the training examples. The
-    evaluation does not show how the score behaves on code from LLMs outside the training data, such as
-    newer models. Very short snippets can get unreliable scores, and a snippet longer than 512 tokens is
-    scored on its first 512 only (`llm_score_truncated` is `true`). Use the score to screen or compare
-    groups of records. See **AI-Generated-Code Score** on the Documentation page.
+    The detector was trained on equal numbers of human snippets (from commits before 29 June 2021) and
+    agent-committed snippets (2025 onward), so scores assume a 50/50 mix: they rank snippets by how
+    agent-like they look and do not estimate the share of agent code in a corpus. Accuracy on future
+    agents is unknown, and very short snippets get less reliable scores. Use the score to screen or
+    compare groups of records, not to judge individuals. See **Agent-Authored Code Score** on the
+    Documentation page.
     """)
 
-with st.expander("Why does the first run with LLM Score take longer?"):
+with st.expander("Why does the first run with the agent score take longer?"):
     st.markdown("""
-    The classifier weights (~500MB) are hosted on HuggingFace Hub and downloaded
-    automatically on first use. Subsequent runs use the cached weights and start
-    immediately.
+    The detector (~510MB) is hosted on the Hugging Face Hub and downloaded automatically on first
+    use. Subsequent runs use the cached files and start immediately.
     """)
 
 # ── Output ────────────────────────────────────────────────────────────────────
@@ -294,7 +290,7 @@ with st.expander("What format is the output?"):
 
     Each record includes: `repo`, `file_path`, `language`, `source_code`,
     `signature`/`skeleton`, `used_imports`, `docstring`, line numbers, and
-    `llm_score` (if enabled).
+    `agent_score` (if enabled).
     """)
 
 with st.expander("How do I download the corpus?"):
@@ -384,7 +380,7 @@ with st.expander("Can I run the web UI on my own machine?"):
     `Ctrl+C`. The step-by-step guide is under **Run the Web UI Locally** on the Documentation page.
     """)
 
-with st.expander("`pip install` fails or LLM scoring breaks on an Intel Mac. What do I do?"):
+with st.expander("`pip install` fails or agent scoring breaks on an Intel Mac. What do I do?"):
     st.markdown("""
     PyTorch has no macOS x86_64 wheels after 2.2.2, and that version needs older NumPy and
     Transformers. Run `pip install "torch==2.2.2" "numpy<2" "transformers<5"`. See **Install

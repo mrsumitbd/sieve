@@ -85,7 +85,7 @@ def _app(path):
 _FUNCTION = {
     "repo": "o/r", "file_path": "a.py", "language": "Python", "func_name": "f", "parameters": ["x"],
     "source_code": "def f(x):\n    return x + 1\n", "signature": "def f(x)", "used_imports": ["import os"],
-    "start_line": 1, "end_line": 2, "is_method": False, "llm_score": 0.5,
+    "start_line": 1, "end_line": 2, "is_method": False, "agent_score": 0.5,
 }
 _CLASS = {
     "repo": "o/r", "file_path": "a.py", "language": "Python", "class_name": "C", "parent_classes": [],
@@ -207,7 +207,7 @@ class TestNoDeprecationWarnings:
         assert _run(_app(page)) == []
 
     def test_every_page_is_covered(self):
-        assert [p.name for p in PAGES] == ["1_Documentation.py", "2_About_the_Classifier.py", "3_FAQ.py"]
+        assert [p.name for p in PAGES] == ["1_Documentation.py", "2_About_the_Detector.py", "3_FAQ.py"]
 
 
 # ─── Static check ─────────────────────────────────────────────────────────────
