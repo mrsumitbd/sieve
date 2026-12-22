@@ -54,7 +54,7 @@ from sieve.core.extraction import (
     FunctionRecord, ClassRecord,
 )
 from sieve.core.deduplication import deduplicate
-from sieve.core.export import count_llm_scored, count_llm_truncated, export_dataset
+from sieve.core.export import count_agent_scored, count_agent_truncated, export_dataset
 from sieve.core.quality import collect_metrics, apply_filters, RepoQualityMetrics
 
 logger = logging.getLogger(__name__)
@@ -711,39 +711,46 @@ def run_pipeline(
         )
         all_classes = _stratified_sample(all_classes, config.max_classes)
 
-    # ── Phase 5: LLM score annotation ────────────────────────────────────────
+    # ── Phase 5: P(agent-authored) annotation ────────────────────────────────
 
-    if config.annotate_llm_score:
-        from sieve.models.classifier import LLMCodeClassifier
+    if config.annotate_agent_score:
+        from sieve.models.agent_detector import AgentCodeDetector
 
-        # Local weights are used if present here; otherwise they come from the Hub.
-        model_dir = Path(__file__).parent / "models" / "artifacts"
+        # Local detector files are used if present here; otherwise they come from the Hub.
+        model_dir = Path(__file__).parent / "models" / "artifacts" / "agent-detector"
 
         try:
-            _progress("Loading LLM classifier (downloading from HuggingFace Hub if needed)...")
-            clf = LLMCodeClassifier.load(
+            _progress("Loading the agent-authored code detector (downloading from the Hugging Face Hub if needed)...")
+            detector = AgentCodeDetector.load(
                 model_dir=model_dir,
                 hf_token=config.hf_token,
             )
             all_records   = all_functions + all_classes  # type: ignore
             total_records = len(all_records)
-            _progress(f"Scoring {total_records} records with LLM classifier...")
+            _progress(f"Scoring {total_records} records with the agent-authored code detector...")
 
-            snippets = [r.source_code for r in all_records]
-            results  = clf.score_batch_detailed(snippets, batch_size=64)
+            results = detector.score_batch_detailed(
+                [r.source_code for r in all_records],
+                languages=[r.language for r in all_records],
+                kinds=["class" if isinstance(r, ClassRecord) else "function" for r in all_records],
+            )
 
             for record, result in zip(all_records, results):
-                record.llm_score           = None if result is None else result.score
-                record.llm_score_truncated = None if result is None else result.truncated
+                if result is None:
+                    continue
+                record.agent_score            = result.score
+                record.agent_score_truncated  = result.truncated
+                record.agent_score_reasons    = [reason._asdict() for reason in result.reasons]
+                record.agent_score_deep_model = result.deep_model
 
             scored    = sum(1 for r in results if r is not None)
             truncated = sum(1 for r in results if r is not None and r.truncated)
             _progress(
-                f"LLM scoring complete — {scored}/{total_records} records scored, "
-                f"{truncated} truncated to the first 512 tokens."
+                f"Agent scoring complete — {scored}/{total_records} records scored, "
+                f"{truncated} with only their first 508 code tokens seen by the deep model."
             )
         except Exception as e:
-            _progress(f"LLM scoring failed — {e}. Continuing without scores.")
+            _progress(f"Agent scoring failed — {e}. Continuing without scores.")
 
     # ── Phase 6: Export ───────────────────────────────────────────────────────
 
@@ -804,9 +811,9 @@ def run_pipeline(
         "total_repos_failed": len(failed_repos),
         "total_functions": len(all_functions),
         "total_classes": len(all_classes),
-        "total_llm_scored": count_llm_scored(all_functions) + count_llm_scored(all_classes),
-        "total_llm_score_truncated": (
-            count_llm_truncated(all_functions) + count_llm_truncated(all_classes)
+        "total_agent_scored": count_agent_scored(all_functions) + count_agent_scored(all_classes),
+        "total_agent_score_truncated": (
+            count_agent_truncated(all_functions) + count_agent_truncated(all_classes)
         ),
         "elapsed_seconds": round(_total_elapsed, 1),
         "pipeline_summary": _summary_msg,

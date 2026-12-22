@@ -20,14 +20,14 @@ from sieve.core.discovery import RepoMetadata
 logger = logging.getLogger(__name__)
 
 
-def count_llm_scored(records) -> int:
-    """Records that received an llm_score (None = not scored or scoring failed; 0.0 counts)."""
-    return sum(1 for r in records if r.llm_score is not None)
+def count_agent_scored(records) -> int:
+    """Records that received an agent_score (None = not scored or scoring failed; 0.0 counts)."""
+    return sum(1 for r in records if r.agent_score is not None)
 
 
-def count_llm_truncated(records) -> int:
-    """Records whose llm_score covers only the first 512 tokens (None = not scored, not counted)."""
-    return sum(1 for r in records if r.llm_score_truncated is True)
+def count_agent_truncated(records) -> int:
+    """Records whose deep-model score saw only the first 508 code tokens (None = not scored, not counted)."""
+    return sum(1 for r in records if r.agent_score_truncated is True)
 
 
 def _record_to_dict(record: Union[FunctionRecord, ClassRecord]) -> dict:
@@ -67,16 +67,18 @@ def write_manifest(
     class_count: int,
     output_dir: Path,
     discovery: Optional[dict] = None,
-    llm_score_truncated_count: int = 0,
-    llm_scored_count: int = 0,
+    agent_score_truncated_count: int = 0,
+    agent_scored_count: int = 0,
     extraction: Optional[dict] = None,
 ) -> None:
     """
     Write a JSON manifest capturing config, repo list, and summary stats.
 
-    llm_scored_count is how many records received an llm_score, and
-    llm_score_truncated_count how many of those were scored on only their first
-    512 tokens (both 0 when scoring was off or failed).
+    agent_scored_count is how many records received an agent_score, and
+    agent_score_truncated_count how many of those had only their first 508 code
+    tokens seen by the detector's deep model (both 0 when scoring was off or
+    failed). When any record was scored, "agent_score" describes the detector
+    (Hub repo, revision) and its limitations.
 
     discovery, when given, is stored under "discovery" (see DiscoveryReport) so
     readers can tell whether the repo list covers everything that matched.
@@ -93,11 +95,19 @@ def write_manifest(
             "total_repos": len(repo_metadata_list),
             "total_functions": function_count,
             "total_classes": class_count,
-            "total_llm_scored": llm_scored_count,
-            "total_llm_score_truncated": llm_score_truncated_count,
+            "total_agent_scored": agent_scored_count,
+            "total_agent_score_truncated": agent_score_truncated_count,
         },
         "repos": repo_metadata_list,
     }
+    if agent_scored_count:
+        from sieve.models.agent_detector import HF_REPO_ID, HF_REVISION, HF_SUBFOLDER, LIMITATIONS
+        manifest["agent_score"] = {
+            "meaning": "P(agent-authored): the detector's estimated probability that an AI coding agent wrote the record",
+            "detector": f"https://huggingface.co/{HF_REPO_ID}/tree/{HF_REVISION}/{HF_SUBFOLDER}",
+            "revision": HF_REVISION,
+            "limitations": LIMITATIONS,
+        }
     if discovery is not None:
         manifest["discovery"] = discovery
     if extraction is not None:
@@ -164,8 +174,8 @@ def export_dataset(
         output_dir=out,
         discovery=discovery,
         extraction=extraction,
-        llm_score_truncated_count=count_llm_truncated(functions) + count_llm_truncated(classes),
-        llm_scored_count=count_llm_scored(functions) + count_llm_scored(classes),
+        agent_score_truncated_count=count_agent_truncated(functions) + count_agent_truncated(classes),
+        agent_scored_count=count_agent_scored(functions) + count_agent_scored(classes),
     )
     output_paths["manifest"] = str(out / "manifest.json")
 

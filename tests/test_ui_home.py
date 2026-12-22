@@ -51,7 +51,7 @@ class TestHomeRateLimitGuidance:
 
 
 class TestHomeTruncationVisibility:
-    """Records scored on only their first 512 tokens must be visible in the UI."""
+    """Records whose deep-model score saw only their first 508 code tokens must be visible in the UI."""
 
     @staticmethod
     def _summary(tmp_path, truncated=None, records=(), scored=None):
@@ -67,9 +67,9 @@ class TestHomeTruncationVisibility:
             "repo_stats": [], "output_paths": paths, "repo_metadata": [],
         }
         if truncated is not None:
-            s["total_llm_score_truncated"] = truncated
+            s["total_agent_score_truncated"] = truncated
         if scored is not None:
-            s["total_llm_scored"] = scored
+            s["total_agent_scored"] = scored
         return s
 
     def test_run_summary_mentions_truncated_count(self, tmp_path):
@@ -78,7 +78,7 @@ class TestHomeTruncationVisibility:
         at.run()
         assert not at.exception
         notes = [t for t in _texts(at.caption) if "truncated" in t.lower()]
-        assert len(notes) == 1 and "512" in notes[0]
+        assert len(notes) == 1 and "508" in notes[0]
         assert "7 of 40" in notes[0]            # truncated out of scored, not out of all records
 
     def test_run_summary_tolerates_missing_scored_count(self, tmp_path):
@@ -107,21 +107,21 @@ class TestHomeTruncationVisibility:
         at.session_state["sample"] = ("Function/Method", record, 0, 1)
         at.run()
         assert not at.exception
-        return [m.value for m in at.markdown if "LLM Score" in m.value]
+        return [m.value for m in at.markdown if "P(agent-authored)" in m.value]
 
     def test_sample_viewer_flags_a_truncated_score(self, tmp_path):
-        (line,) = self._sample_markdown(tmp_path, llm_score=0.87, llm_score_truncated=True)
-        assert "0.870" in line and "truncated" in line.lower() and "512" in line
+        (line,) = self._sample_markdown(tmp_path, agent_score=0.87, agent_score_truncated=True)
+        assert "0.870" in line and "truncated" in line.lower() and "508" in line
 
     @pytest.mark.parametrize("extra", [
-        {"llm_score": 0.87, "llm_score_truncated": False},
-        {"llm_score": 0.87},                                 # file from before this field existed
-        {"llm_score": None, "llm_score_truncated": None},
+        {"agent_score": 0.87, "agent_score_truncated": False},
+        {"agent_score": 0.87},                                 # file from before this field existed
+        {"agent_score": None, "agent_score_truncated": None},
     ])
     def test_sample_viewer_unchanged_when_not_truncated(self, tmp_path, extra):
         (line,) = self._sample_markdown(tmp_path, **extra)
         assert "truncated" not in line.lower()
-        assert ("0.870" in line) == (extra.get("llm_score") is not None)
+        assert ("0.870" in line) == (extra.get("agent_score") is not None)
 
 
 class TestHomeWelcome:
@@ -230,7 +230,7 @@ class TestHomeDefaults:
     def test_other_toggles_keep_labels_and_defaults(self):
         at = _app().run()
         toggles = {t.label: t.value for t in at.sidebar.toggle}
-        for label in ("Engineered Projects Only", "Annotate LLM Score", "Deduplicate"):
+        for label in ("Engineered Projects Only", "Annotate Agent Score", "Deduplicate"):
             assert toggles[label] is False
 
 
@@ -387,9 +387,9 @@ _PARITY_CASES = [
                  ["--granularity", "both", "--max-functions", "1", "--max-repos", "3"], id="mixed-caps"),
     pytest.param({TGL_AST: True},
                  ["--max-functions", "30", "--max-classes", "30", "--export-ast", *_R20], id="export-ast"),
-    pytest.param({"Annotate LLM Score": True, "Engineered Projects Only": True},
-                 ["--max-functions", "30", "--max-classes", "30", "--annotate-llm-score", "--engineered-only", *_R20],
-                 id="llm-score-and-engineered"),
+    pytest.param({"Annotate Agent Score": True, "Engineered Projects Only": True},
+                 ["--max-functions", "30", "--max-classes", "30", "--annotate-agent-score", "--engineered-only", *_R20],
+                 id="agent-score-and-engineered"),
     pytest.param({"Deduplicate": True, "Dedup Similarity Threshold": 0.9, "Export Format": "both"},
                  ["--max-functions", "30", "--max-classes", "30", "--deduplicate",
                   "--dedup-threshold", "0.9", "--export-format", "both", *_R20], id="dedup-and-both-formats"),

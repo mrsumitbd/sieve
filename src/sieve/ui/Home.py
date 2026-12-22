@@ -90,9 +90,9 @@ st.info(
     "Build **temporally bounded corpora for contamination-aware evaluation** by "
     "restricting to repositories created after a chosen date such as a model's "
     "release; extract **dependency graphs** for "
-    "supply-chain and library-usage studies; annotate code with an **AI-generation "
-    "likelihood score** and full **AST features** for structural analysis of "
-    "LLM-generated vs. human-written code; or simply build a richly-annotated "
+    "supply-chain and library-usage studies; annotate code with **P(agent-authored)**, "
+    "the reasons behind it, and full **AST features** for structural analysis of "
+    "agent-authored vs. human-written code; or simply build a richly-annotated "
     "corpus for any language-specific study. "
     "See the **Documentation** page for the full parameter reference and use-case details.",
     icon="🧰",
@@ -173,12 +173,13 @@ with st.sidebar:
         ),
     )
 
-    annotate_llm_score = st.toggle(
-        "Annotate LLM Score", value=False,
+    annotate_agent_score = st.toggle(
+        "Annotate Agent Score", value=False,
         help=(
-            "Score each snippet with P(AI-generated) using a fine-tuned "
-            "CodeBERT classifier. Weights (~500MB) are downloaded from "
-            "HuggingFace Hub automatically on first use."
+            "Score each snippet with P(agent-authored), the estimated probability "
+            "that an AI coding agent wrote it, and list the characteristics behind "
+            "each score. The detector (~510MB) is downloaded from the Hugging Face "
+            "Hub automatically on first use."
         ),
     )
     export_ast = st.toggle(
@@ -259,7 +260,7 @@ if run_button:
                 max_classes=cap_classes,
                 granularity=granularity,
                 engineered_only=engineered_only,
-                annotate_llm_score=annotate_llm_score,
+                annotate_agent_score=annotate_agent_score,
                 export_ast=export_ast,
                 deduplicate=deduplicate_flag,
                 dedup_threshold=dedup_threshold,
@@ -335,15 +336,19 @@ if st.session_state.summary:
     c4.metric("Total Records",   s["total_functions"] + s["total_classes"])
     c5.metric("Failed Repos",    s["total_repos_failed"])
 
-    if s.get("total_llm_score_truncated"):
-        n_trunc  = s["total_llm_score_truncated"]
-        n_scored = s.get("total_llm_scored")
+    if s.get("total_agent_score_truncated"):
+        n_trunc  = s["total_agent_score_truncated"]
+        n_scored = s.get("total_agent_scored")
         of_scored = f" of {n_scored}" if n_scored else ""
         st.caption(
-            f"{n_trunc}{of_scored} scored record(s) are longer than 512 tokens: "
-            "their LLM score reflects only the first 512 tokens "
-            "(`llm_score_truncated` = true in the exported data)."
+            f"{n_trunc}{of_scored} scored record(s) are longer than 508 code tokens: "
+            "the detector's deep model saw only their first 508 "
+            "(`agent_score_truncated` = true in the exported data)."
         )
+
+    if s.get("total_agent_scored"):
+        from sieve.models.agent_detector import LIMITATIONS
+        st.info(f"**About agent_score.** {LIMITATIONS}", icon="ℹ️")
 
     if s.get("failed_repos"):
         with st.expander(f"Failed repos ({len(s['failed_repos'])})"):
@@ -588,15 +593,34 @@ if st.session_state.summary:
                     st.markdown(f"- **Has Constructor:** {record.get('has_constructor', False)}")
                     st.markdown(f"- **Lines:** {line_label}")
 
-                llm = record.get("llm_score")
-                llm_note = (
-                    " *(truncated: scored on the first 512 tokens only)*"
-                    if llm is not None and record.get("llm_score_truncated") else ""
+                agent = record.get("agent_score")
+                agent_note = (
+                    " *(truncated: the deep model saw only the first 508 code tokens)*"
+                    if agent is not None and record.get("agent_score_truncated") else ""
                 )
                 st.markdown(
-                    f"- **LLM Score:** "
-                    f"{f'{llm:.3f}' if llm is not None else '`not scored`'}{llm_note}"
+                    f"- **P(agent-authored):** "
+                    f"{f'{agent:.3f}' if agent is not None else '`not scored`'}{agent_note}"
                 )
+                reasons = record.get("agent_score_reasons") or []
+                if isinstance(reasons, str):
+                    reasons = json.loads(reasons)
+                if agent is not None and reasons:
+                    with st.expander("Why this score"):
+                        st.caption(
+                            "Points are log-odds: positive points push towards agent-authored, "
+                            "negative towards human. They explain the detector's decision, "
+                            "not who wrote the code."
+                        )
+                        rows = [
+                            {"Characteristic": r["characteristic"], "Value": r["value"], "Points": r["points"]}
+                            for r in reasons
+                        ]
+                        deep = record.get("agent_score_deep_model")
+                        if deep is not None:
+                            rows.append({"Characteristic": "deep model (not explained by the characteristics)",
+                                         "Value": None, "Points": deep})
+                        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
                 used_imports = record.get("used_imports") or []
                 if isinstance(used_imports, str):
@@ -749,7 +773,7 @@ with st.expander("📋 Current Configuration (JSON)"):
             "max_classes":      cap_classes,
             "granularity":      granularity,
             "engineered_only":  engineered_only,
-            "annotate_llm_score": annotate_llm_score,
+            "annotate_agent_score": annotate_agent_score,
             "export_ast":       export_ast,
             "deduplicate":      deduplicate_flag,
             "dedup_threshold":  dedup_threshold,

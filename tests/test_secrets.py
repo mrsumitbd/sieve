@@ -3,7 +3,7 @@ tests/test_secrets.py
 
 github_token and hf_token must never leak: not through repr/str, model_dump,
 model_dump_json, the CLI output, or manifest.json. They must still reach the
-GitHub client and the classifier loader. Only the network is mocked.
+GitHub client and the detector loader. Only the network is mocked.
 """
 
 import json
@@ -192,10 +192,10 @@ class TestTokenStillUsed:
         assert isinstance(auth, Auth.Token)
         assert auth.token == FAKE
 
-    def test_classifier_load_gets_hf_token(self, tmp_path):
-        cfg = _cfg("hf_token", annotate_llm_score=True, output_dir=str(tmp_path / "out"))
+    def test_detector_load_gets_hf_token(self, tmp_path):
+        cfg = _cfg("hf_token", annotate_agent_score=True, output_dir=str(tmp_path / "out"))
         with patch("sieve.pipeline._fetch_quota", return_value=None), \
              patch("sieve.pipeline.discover_repos", return_value=iter([])), \
-             patch("sieve.models.classifier.LLMCodeClassifier.load") as mock_load:
+             patch("sieve.models.agent_detector.AgentCodeDetector.load") as mock_load:
             run_pipeline(cfg)
         assert reveal_secret(mock_load.call_args.kwargs["hf_token"]) == FAKE

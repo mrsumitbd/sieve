@@ -72,22 +72,24 @@ class TestRunCommand:
         assert "12" in result.output
 
     def test_run_shows_truncated_count_when_annotating(self):
-        summary = {**_FAKE_SUMMARY, "total_llm_score_truncated": 5, "total_llm_scored": 11}
+        summary = {**_FAKE_SUMMARY, "total_agent_score_truncated": 5, "total_agent_scored": 11}
         with patch("sieve.cli.run_pipeline", return_value=summary):
             result = runner.invoke(app, [
                 "run", "--language", "Python",
                 "--start-date", "2024-01-01", "--end-date", "2025-01-01",
-                "--annotate-llm-score",
+                "--annotate-agent-score",
             ])
         assert result.exit_code == 0
         out = _plain(result.output)
-        assert len([l for l in out.splitlines() if "LLM Scores Truncated" in l]) == 1
-        assert len([l for l in out.splitlines() if "LLM Records Scored" in l]) == 1
-        assert re.search(r"LLM Records Scored\s*[│|]\s*11\s*[│|]", out)
-        assert re.search(r"LLM Scores Truncated\s*[│|]\s*5\s*[│|]", out)
+        assert len([l for l in out.splitlines() if "Agent Scores Truncated" in l]) == 1
+        assert len([l for l in out.splitlines() if re.search(r"Agent Scores\s*[│|]", l)]) == 1
+        assert re.search(r"Agent Scores\s*[│|]\s*11\s*[│|]", out)
+        assert re.search(r"Agent Scores Truncated\s*[│|]\s*5\s*[│|]", out)
+        assert "Note on agent_score: P(agent-authored)" in out
+        assert "not a label" in out
 
     def test_run_hides_truncated_row_without_annotation(self):
-        summary = {**_FAKE_SUMMARY, "total_llm_score_truncated": 0, "total_llm_scored": 0}
+        summary = {**_FAKE_SUMMARY, "total_agent_score_truncated": 0, "total_agent_scored": 0}
         with patch("sieve.cli.run_pipeline", return_value=summary):
             result = runner.invoke(app, [
                 "run", "--language", "Python",
@@ -95,19 +97,21 @@ class TestRunCommand:
             ])
         assert result.exit_code == 0
         assert "Truncated" not in _plain(result.output)
-        assert "LLM Records Scored" not in _plain(result.output)
+        assert "Agent Scores" not in _plain(result.output)
+        assert "Note on agent_score" not in _plain(result.output)
 
     def test_run_tolerates_summary_without_truncated_key(self):
         with patch("sieve.cli.run_pipeline", return_value=_FAKE_SUMMARY):
             result = runner.invoke(app, [
                 "run", "--language", "Python",
                 "--start-date", "2024-01-01", "--end-date", "2025-01-01",
-                "--annotate-llm-score",
+                "--annotate-agent-score",
             ])
         assert result.exit_code == 0
         assert "Functions Extracted" in result.output
         # rich draws the value in the cell after the label; a missing key must show 0
-        assert re.search(r"LLM Records Scored\s*[│|]\s*0\s*[│|]", _plain(result.output))
+        assert re.search(r"Agent Scores\s*[│|]\s*0\s*[│|]", _plain(result.output))
+        assert "Note on agent_score" not in _plain(result.output)   # nothing was scored
 
     def test_run_shows_output_paths(self):
         with patch("sieve.cli.run_pipeline", return_value=_FAKE_SUMMARY):
@@ -503,10 +507,10 @@ class TestNewFlags:
         assert result.exit_code != 0
         mock_run.assert_not_called()
 
-    def test_annotate_llm_score_flags(self):
-        assert _run_cfg()[0].annotate_llm_score is False
-        assert _run_cfg(["--annotate-llm-score"])[0].annotate_llm_score is True
-        assert _run_cfg(["--no-annotate-llm-score"])[0].annotate_llm_score is False
+    def test_annotate_agent_score_flags(self):
+        assert _run_cfg()[0].annotate_agent_score is False
+        assert _run_cfg(["--annotate-agent-score"])[0].annotate_agent_score is True
+        assert _run_cfg(["--no-annotate-agent-score"])[0].annotate_agent_score is False
 
     def test_export_ast_flags(self):
         assert _run_cfg()[0].export_ast is False
@@ -518,7 +522,7 @@ class TestNewFlags:
         names = {o for p in run_cmd.params for o in (*p.opts, *p.secondary_opts)}
         assert "--hf-token" not in names
         assert "--granularity" in names
-        assert "--annotate-llm-score" in names
+        assert "--annotate-agent-score" in names
         assert "--export-ast" in names
         assert "--github-token" in names
 

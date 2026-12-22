@@ -100,7 +100,7 @@ def run(
     engineered_only: bool = typer.Option(False, help="Apply engineered project filter (Xiao et al., 2025; in the spirit of Reaper, Munaiah et al., 2017)"),
     deduplicate: bool = typer.Option(False, help="Enable MinHash near-duplicate removal"),
     dedup_threshold: float = typer.Option(0.8, help="Dedup similarity threshold (0.0-1.0). Only used with --deduplicate"),
-    annotate_llm_score: bool = typer.Option(False, "--annotate-llm-score/--no-annotate-llm-score", help="Annotate each record with P(LLM-generated). Downloads classifier weights on first use; reads HF_TOKEN from the environment if set"),
+    annotate_agent_score: bool = typer.Option(False, "--annotate-agent-score/--no-annotate-agent-score", help="Annotate each record with P(agent-authored) and the reasons behind it. Downloads the detector on first use; reads HF_TOKEN from the environment if set"),
     export_ast: bool = typer.Option(False, "--export-ast/--no-export-ast", help="Include the full AST JSON in each record; increases file size significantly"),
     output_dir: str = typer.Option("./sieve_output", help="Output directory"),
     export_format: str = typer.Option("jsonl", help="Export format: jsonl, parquet, or both"),
@@ -148,7 +148,7 @@ def run(
                 engineered_only=engineered_only,
                 deduplicate=deduplicate,
                 dedup_threshold=dedup_threshold,
-                annotate_llm_score=annotate_llm_score,
+                annotate_agent_score=annotate_agent_score,
                 export_ast=export_ast,
                 output_dir=output_dir,
                 export_format=export_format,
@@ -190,10 +190,13 @@ def run(
     table.add_row("Repos Failed",      str(summary["total_repos_failed"]))
     table.add_row("Functions Extracted", str(summary["total_functions"]))
     table.add_row("Classes Extracted",   str(summary["total_classes"]))
-    if config.annotate_llm_score:
-        table.add_row("LLM Records Scored",   str(summary.get("total_llm_scored", 0)))
-        table.add_row("LLM Scores Truncated", str(summary.get("total_llm_score_truncated", 0)))
+    if config.annotate_agent_score:
+        table.add_row("Agent Scores",           str(summary.get("total_agent_scored", 0)))
+        table.add_row("Agent Scores Truncated", str(summary.get("total_agent_score_truncated", 0)))
     console.print(table)
+    if config.annotate_agent_score and summary.get("total_agent_scored"):
+        from sieve.models.agent_detector import LIMITATIONS
+        typer.echo(f"Note on agent_score: {LIMITATIONS}")
 
     if summary.get("rate_limited"):
         typer.echo(

@@ -1,0 +1,18 @@
+{
+ "Python": [
+  "def load_config(path: str, strict: bool = False) -> dict:\n    \"\"\"Load a JSON config file.\n\n    Returns an empty dict when the file is missing.\n    \"\"\"\n    if path is None:\n        raise ValueError(\"path is required\")\n    try:\n        with open(path) as f:\n            data = json.load(f)  # parse it\n    except FileNotFoundError:\n        logger.warning(f\"missing config: {path}\")\n        return {}\n    # TODO: validate keys\n    return {k.lower(): v for k, v in data.items() if v is not None}",
+  "class Cache(object):\n    def __init__(self, size=128):\n        self._size = size\n        self._d = {}\n\n    def get(self, k):\n        print 'get %s' % k\n        return self._d.get(k)\n\n    #def clear(self):\n    #    self._d = {}"
+ ],
+ "Java": [
+  "public final List<String> names(final Map<String, User> users) {\n    // Collect the names of active users.\n    if (users == null) {\n        throw new IllegalArgumentException(\"users must not be null\");\n    }\n    return users.values().stream().filter(User::isActive).map(User::getName).sorted().collect(Collectors.toList());\n}",
+  "public class Counter {\n    private int n;\n    public void inc() { n++; } // count\n    public int get() {\n        for (int i = 0; i < 3; i++) {\n            System.out.println(i);\n        }\n        return n;\n    }\n}"
+ ],
+ "JavaScript": [
+  "export const fetchUser = async (id) => {\n  // Fetch one user by id.\n  if (!id) {\n    throw new Error(`id is required`);\n  }\n  try {\n    const res = await fetch(`/api/users/${id}`);\n    return await res.json();\n  } catch (err) {\n    console.error(err);\n    return null;\n  }\n};",
+  "function sum(arr) {\n  var s = 0;\n  for (var i = 0; i < arr.length; i++) { s += arr[i]; }\n  /* old: return s / 2; */\n  return s.toFixed(2).replace(/\\.00$/, '');\n}"
+ ],
+ "C++": [
+  "std::vector<int> Parse(const std::string& text) {\n    // Split on commas and convert to integers.\n    std::vector<int> out;\n    for (auto& part : Split(text, ',')) {\n        if (part.empty()) continue;\n        out.push_back(std::stoi(part));\n    }\n    return out;\n}",
+  "class Node {\npublic:\n    Node* next = nullptr;\n    int value;\n    explicit Node(int v) : value(v) {}\n    ~Node() { delete next; } // TODO\n};"
+ ]
+}

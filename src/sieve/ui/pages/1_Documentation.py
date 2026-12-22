@@ -47,8 +47,8 @@ SIEVE extracts two types of program units:
 
 Both record types include the import statements used within the extracted unit,
 enabling self-contained code snippets for prompting or evaluation. Every record
-is also annotated with 22 structural code metrics, an optional AI-generation
-likelihood score, parsed dependency information, and (optionally) full AST
+is also annotated with 22 structural code metrics, an optional P(agent-authored)
+score with its reasons, parsed dependency information, and (optionally) full AST
 features — supporting research well beyond any single use case.
 """)
 
@@ -63,7 +63,7 @@ on which parameters you configure:
 
 - **Contamination-aware LLM evaluation.** Filter repositories by *creation date* (not last push date) so that every sampled repository is newer than a chosen date such as a model's release date; see **Contamination-Aware Evaluation** below for the rationale, its limits, and a cutoff-date reference table.
 - **Dependency-management research.** Every processed repository's package manifest is parsed automatically; the corpus manifest and the **Dependency Graph** panel expose these for supply-chain and library-usage studies.
-- **Structural analysis of LLM-generated code.** Enable **Annotate LLM Score** and **Export Full AST** to get a P(AI-generated) probability and the full parse tree on every record (the summary AST features are always exported) — useful for studying how AI-authored and human-authored code differ structurally.
+- **Structural analysis of agent-authored code.** Enable **Annotate Agent Score** and **Export Full AST** to get P(agent-authored), the reasons behind it, and the full parse tree on every record (the summary AST features are always exported) — useful for studying how AI-authored and human-authored code differ structurally.
 - **General-purpose corpus building.** The creation-date filter is equally useful for bounding a corpus to a specific development era for longitudinal studies, independent of any LLM, or simply source a richly-annotated, deduplicated corpus for any language-specific study.
 """)
 
@@ -71,7 +71,7 @@ st.subheader("For researchers")
 st.markdown("""
 **What you can do.** Build a corpus of functions, classes or both for one language, bounded by repository
 creation date, stars, contributors and, optionally, the engineered-project filter. Compare records on the
-22 structural metrics, the AST summary features and, if enabled, `llm_score`. Read each repository's
+22 structural metrics, the AST summary features and, if enabled, `agent_score`. Read each repository's
 license, topics, test-suite signal and declared dependencies from `manifest.json`. The manifest also
 stores the configuration, the SIEVE version and the time each repository was collected, and every record
 carries the commit that was cloned, so a run can be described and repeated. A repeat is not guaranteed to
@@ -293,7 +293,7 @@ st.divider()
 st.header("Run the Web UI Locally")
 st.warning(
     "The public Hugging Face Space has **8 GB of RAM**. Large runs (many repositories, C++, "
-    "full ASTs, LLM scoring) can exhaust it. Run them on your own machine."
+    "full ASTs, agent scoring) can exhaust it. Run them on your own machine."
 )
 st.markdown("""
 Repositories are processed one after another, not in parallel, so a large run is slow
@@ -319,7 +319,7 @@ whatever the hardware.
    ```
 3. Install the dependencies. Run this from the repository root: the first line of
    `requirements.txt` is `-e .`, which installs SIEVE itself and the `sieve` command.
-   The file also lists PyTorch and Transformers (used only for LLM scoring), which are large downloads.
+   The file also lists PyTorch, Transformers and LightGBM (used only for agent scoring); PyTorch is a large download.
    ```bash
    pip install -r requirements.txt
    ```
@@ -352,7 +352,7 @@ SIEVE needs Python 3.11 or newer. The repository pins no upper versions: `pyproj
 `pip install -r requirements.txt` needs nothing more.
 
 **What is installed where.** `pyproject.toml` lists the core dependencies. `requirements.txt` adds
-`torch`, `transformers`, `huggingface_hub` and `sentencepiece`, which only **Annotate LLM Score** uses.
+`torch`, `transformers`, `huggingface_hub`, `safetensors` and `lightgbm`, which only **Annotate Agent Score** uses.
 If they are missing, the scoring step reports an error and the run continues without scores.
 
 **Intel Macs (x86_64).** PyPI has no PyTorch wheels for macOS x86_64 after **2.2.2**, so pip installs
@@ -361,7 +361,7 @@ and neither works with torch 2.2.2:
 
 - **NumPy 2:** torch 2.2.2 was built against NumPy 1.x. It prints
   `Failed to initialize NumPy: _ARRAY_API not found` and its NumPy interop does not work.
-- **Transformers 5:** version 5.22.2 refuses to load the model with
+- **Transformers 5:** version 5.22.2 refuses to load the detector's encoder with
   `RobertaModel requires PyTorch >= 2.6`.
 
 Install the compatible versions explicitly:
@@ -370,9 +370,9 @@ Install the compatible versions explicitly:
 pip install "torch==2.2.2" "numpy<2" "transformers<5"
 ```
 
-With torch 2.2.2, `numpy<2` and `transformers<5` (4.57.6 was used), SIEVE's classifier and export
-tests pass. This was checked by running the tests with those versions on an Apple-silicon Mac;
-it was not run on Intel hardware. If you do not use **Annotate LLM Score**, none of these pins
+These pins were checked for the earlier CodeBERT classifier on an Apple-silicon Mac (torch 2.2.2,
+`numpy<2`, Transformers 4.57.6), not on Intel hardware. The agent-authored code detector was checked
+with torch 2.2.0 on an Apple-silicon Mac. If you do not use **Annotate Agent Score**, none of these pins
 matter for the rest of SIEVE.
 
 **`sieve: command not found`.** Activate the virtual environment, or run
@@ -446,7 +446,7 @@ st.subheader("Annotation and Output")
 st.markdown("""
 | Parameter | Description |
 |-----------|-------------|
-| **Annotate LLM Score** | Score each record with P(AI-generated). CLI `--annotate-llm-score`, config `annotate_llm_score`. Default off. Downloads the classifier weights on first use. |
+| **Annotate Agent Score** | Score each record with P(agent-authored) and the reasons behind it. CLI `--annotate-agent-score`, config `annotate_agent_score`. Default off. Downloads the detector on first use. |
 | **Export Full AST** | Include the full AST as nested JSON in each record's `ast` field. CLI `--export-ast`, config `export_ast`, web UI **Export Full AST** toggle. Default off; it increases file size significantly. |
 | **Export Format** | `jsonl` (default), `parquet` or `both`. |
 | **Output Directory** | CLI `--output-dir`, config `output_dir` (default `./sieve_output`). The web UI has no such field: it writes to a temporary directory and offers downloads. |
@@ -460,7 +460,7 @@ st.markdown("""
 | Parameter | Description |
 |-----------|-------------|
 | **GitHub token** | CLI: `--github-token`, or the `GITHUB_TOKEN` environment variable. Config file: `github_token`. Web UI: the **GitHub Token (PAT)** field only. Without a token GitHub allows 60 requests per hour. |
-| **Hugging Face token** | Optional; only used to download the classifier weights. Config file: `hf_token`. CLI: the `HF_TOKEN` environment variable (there is **no** `--hf-token` flag). The web UI has no field for it. |
+| **Hugging Face token** | Optional; only used to download the detector. Config file: `hf_token`. CLI: the `HF_TOKEN` environment variable (there is **no** `--hf-token` flag). The web UI has no field for it. |
 | **Wait for rate limit** | CLI `--wait-for-rate-limit`, config `wait_for_rate_limit`. Default off. Not available in the web UI, which never waits. See **GitHub Rate Limits**. |
 
 How the CLI resolves tokens:
@@ -494,7 +494,7 @@ CLI and config / web UI. "none" means no cap.
 | Max classes | `--max-classes` | `max_classes` | Max Classes (0 = no cap) | none / 30 |
 | Granularity | `--granularity function`, `class` or `both` | `granularity` (list) | Extract functions, Extract classes (checkboxes) | both / both |
 | Engineered projects only | `--engineered-only` / `--no-engineered-only` | `engineered_only` | Engineered Projects Only | off / off |
-| Annotate LLM score | `--annotate-llm-score` / `--no-annotate-llm-score` | `annotate_llm_score` | Annotate LLM Score | off / off |
+| Annotate agent score | `--annotate-agent-score` / `--no-annotate-agent-score` | `annotate_agent_score` | Annotate Agent Score | off / off |
 | Export full AST | `--export-ast` / `--no-export-ast` | `export_ast` | Export Full AST | off / off |
 | Deduplicate | `--deduplicate` / `--no-deduplicate` | `deduplicate` | Deduplicate | off / off |
 | Dedup threshold | `--dedup-threshold` | `dedup_threshold` | Dedup Similarity Threshold (0.5 to 1.0) | 0.8 / 0.8 |
@@ -678,7 +678,7 @@ Deduplication is **off by default** (CLI `--deduplicate`, config `deduplicate`, 
 toggle). When it is on, it removes near-duplicate records using MinHash with locality-sensitive hashing
 (the `datasketch` library). This is what the code in `sieve/core/deduplication.py` does.
 
-**Where it runs.** After extraction and the shortfall refill, before the final cap and before LLM
+**Where it runs.** After extraction and the shortfall refill, before the final cap and before agent
 scoring. Records that deduplication removes are not replaced, so with caps set the final corpus can be
 smaller than the cap.
 
@@ -867,7 +867,7 @@ every field of the function record (`FunctionRecord`) and the class record (`Cla
 - **Function records** cover free functions and methods (`is_method` tells them apart). Constructors
   are methods and are included.
 - **Class records** cover classes. The methods of a class also appear as their own function records.
-- `llm_score` and `llm_score_truncated` are `null` unless **Annotate LLM Score** is on and the record was
+- `agent_score`, `agent_score_truncated`, `agent_score_reasons` and `agent_score_deep_model` are `null` unless **Annotate Agent Score** is on and the record was
   scored. `ast` is `null` unless **Export Full AST** is on. `commit_sha` is filled by the pipeline.
 - The AST fields and the 22 metrics are computed on the record's `source_code`, parsed as a standalone
   snippet. If that parse fails they are `null`.
@@ -895,8 +895,10 @@ with tab_func:
     | `is_method` | bool | `true` if defined inside a class |
     | `parent_class` | str \\| null | Name of the enclosing class when `is_method` is `true`, otherwise `null` |
     | `decorators` | list[str] | Decorators or annotations written on the function (for example `@staticmethod`, `@Override`) |
-    | `llm_score` | float \\| null | P(AI-generated) from the built-in classifier, rounded to 4 decimals. `null` when scoring is off, failed, or the snippet is blank |
-    | `llm_score_truncated` | bool \\| null | `true` if the score reflects only the first 512 tokens of the snippet; `null` if the record was not scored |
+    | `agent_score` | float \\| null | P(agent-authored) from the built-in detector, rounded to 4 decimals. `null` when scoring is off, failed, or the snippet is blank |
+    | `agent_score_truncated` | bool \\| null | `true` if the detector's deep model saw only the first 508 code tokens of the snippet; `null` if the record was not scored |
+    | `agent_score_reasons` | list[object] \\| null | The 5 characteristics that moved `agent_score` most, strongest first: `{"characteristic", "value", "points"}` (points on the log-odds scale; positive towards agent-authored). `null` if the record was not scored |
+    | `agent_score_deep_model` | float \\| null | Points the deep model adds that the characteristics do not explain (log-odds). `null` if the record was not scored |
     | `ast_depth` | int \\| null | Depth of the deepest node of the snippet's parse tree (the root is depth 0). Always exported |
     | `ast_num_nodes` | int \\| null | Number of nodes in the parse tree, anonymous tokens included. Always exported |
     | `ast_node_types` | dict \\| null | Node type to count mapping. Always exported |
@@ -945,8 +947,10 @@ with tab_class:
     | `decorators` | list[str] | Decorators or annotations written on the class |
     | `start_line` | int | First line of the definition in the original file (1-based) |
     | `end_line` | int | Last line of the definition in the original file (1-based) |
-    | `llm_score` | float \\| null | P(AI-generated) from the built-in classifier, rounded to 4 decimals. `null` when scoring is off, failed, or the snippet is blank |
-    | `llm_score_truncated` | bool \\| null | `true` if the score reflects only the first 512 tokens of the snippet; `null` if the record was not scored |
+    | `agent_score` | float \\| null | P(agent-authored) from the built-in detector, rounded to 4 decimals. `null` when scoring is off, failed, or the snippet is blank |
+    | `agent_score_truncated` | bool \\| null | `true` if the detector's deep model saw only the first 508 code tokens of the snippet; `null` if the record was not scored |
+    | `agent_score_reasons` | list[object] \\| null | The 5 characteristics that moved `agent_score` most, strongest first: `{"characteristic", "value", "points"}` (points on the log-odds scale; positive towards agent-authored). `null` if the record was not scored |
+    | `agent_score_deep_model` | float \\| null | Points the deep model adds that the characteristics do not explain (log-odds). `null` if the record was not scored |
     | `ast_depth` | int \\| null | Depth of the deepest node of the snippet's parse tree (the root is depth 0). Always exported |
     | `ast_num_nodes` | int \\| null | Number of nodes in the parse tree, anonymous tokens included. Always exported |
     | `ast_node_types` | dict \\| null | Node type to count mapping. Always exported |
@@ -1245,7 +1249,7 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `min_stars`, `min_contributors` | int | no |
 | `max_repos`, `max_functions`, `max_classes` | int | **yes** (`null` = no cap) |
 | `granularity` | list[str] (`function`, `class`) | no |
-| `engineered_only`, `annotate_llm_score`, `export_ast`, `deduplicate`, `wait_for_rate_limit` | bool | no |
+| `engineered_only`, `annotate_agent_score`, `export_ast`, `deduplicate`, `wait_for_rate_limit` | bool | no |
 | `dedup_threshold` | float | no |
 | `output_dir` | str | no |
 | `export_format` | str (`jsonl`, `parquet`, `both`) | no |
@@ -1256,8 +1260,8 @@ present with a value of the stated type (a list or count can be empty or 0).
 |-----|------|-------|---------|
 | `total_repos` | int | no | Number of entries in `repos` |
 | `total_functions`, `total_classes` | int | no | Records written |
-| `total_llm_scored` | int | no | Records that received an `llm_score` (0 if scoring was off or failed) |
-| `total_llm_score_truncated` | int | no | Of those, records scored on only their first 512 tokens |
+| `total_agent_scored` | int | no | Records that received an `agent_score` (0 if scoring was off or failed) |
+| `total_agent_score_truncated` | int | no | Of those, records whose deep-model score saw only their first 508 code tokens |
 
 **Each entry of `repos`** (repository metadata at collection time):
 
@@ -1293,58 +1297,79 @@ the CLI and web UI show (`failed_repos`), and repositories dropped during discov
 
 st.divider()
 
-# ─── AI-generated-code score ──────────────────────────────────────────────────
+# ─── Agent-authored code score ────────────────────────────────────────────────
 
-st.header("AI-Generated-Code Score")
+st.header("Agent-Authored Code Score")
 st.markdown("""
-`llm_score` is the probability that a snippet is AI-generated, from a CodeBERT classifier that SIEVE
-loads itself. It is computed only when **Annotate LLM Score** is on (CLI `--annotate-llm-score`, config
-`annotate_llm_score`; default off). The page **About the Classifier** describes the training data and
-reports the evaluation; this section describes how scoring runs and how to read the result.
+`agent_score` is P(agent-authored): the detector's estimated probability that an AI coding agent wrote
+the snippet. It is computed only when **Annotate Agent Score** is on (CLI `--annotate-agent-score`,
+config `annotate_agent_score`; default off). Every score comes with its reasons. The page **About the
+Detector** describes the training data and reports the evaluation; this section describes how scoring
+runs and how to read the result.
+
+**What each scored record gets.**
+
+- `agent_score`: P(agent-authored), rounded to 4 decimals.
+- `agent_score_reasons`: the 5 named characteristics that moved the score most, strongest first, each as
+  `{"characteristic", "value", "points"}`. `value` is the characteristic measured on the snippet (for
+  example `"type hints": 0.43`, the share of non-blank lines with a type hint), and `points` what it added
+  on the log-odds scale: positive towards agent-authored, negative towards human.
+- `agent_score_deep_model`: the points the deep model adds that the characteristics do not explain.
+- `agent_score_truncated`: `true` if the deep model saw only the first 508 code tokens of the snippet.
+
+**How the score is made.** The detector has two parts. A deep model (a UniXcoder encoder trained with a
+contrastive loss) reads the code and gives its own score. One gradient-boosted tree model per language
+then combines that score with about 35 named characteristics of the snippet: comment style, name length,
+nesting, error handling, checks for missing values, and language habits such as type hints in Python,
+`const` in JavaScript, `final` in Java and `auto` in C++. The points are its TreeSHAP values, so they are
+exact: a base value plus the points of every characteristic plus `agent_score_deep_model` equals the
+log-odds of `agent_score`. `agent_score_reasons` lists the 5 largest.
 
 **How scoring runs.**
 
 - It is the last step before export (Phase 5 of `run_pipeline`), after deduplication and the final cap, so
-  only records that are exported are scored. It scores the `source_code` of every function and class record.
-- Each snippet is tokenized with the `microsoft/codebert-base` tokenizer. The model reads at most **512
-  tokens**, counting the start and end tokens. A longer snippet is scored on its first 511 tokens plus the
-  end token, and its `llm_score_truncated` is `true`.
-- Snippets are sorted by token length (longest first) and scored in batches of up to **64**. Each batch is
-  padded only to its own longest member. The model reads only the first position's hidden state and
-  padding is masked, so this changes speed and not the scores. Results come back in the original order.
+  only records that are exported are scored. It scores the `source_code` of every function and class record,
+  after shifting it so its first line starts at column 0 (where the code sat in its file does not matter).
+- The deep model reads at most **512 tokens**: a 3-token prefix, up to 508 code tokens and an end token.
+  The characteristics always cover the whole snippet.
+- Snippets are sorted by token length (longest first) and run through the deep model in batches of up to
+  **32**, each padded only to its own longest member. Padding is masked, so this changes speed and not the
+  scores. Results come back in the original order.
+- The tree models run in a separate Python process: on macOS, PyTorch and LightGBM crash or hang when they
+  share one.
 - The device is chosen automatically: CUDA if available, then Apple MPS, then CPU.
-- A blank snippet gets `llm_score` and `llm_score_truncated` of `null`. Scores are rounded to 4 decimals.
-- **Failure handling.** If the classifier cannot be loaded or scoring raises an error (for example PyTorch
-  or Transformers is not installed, the weights cannot be downloaded, or memory runs out), the error is
-  reported through the progress callback and the run continues. Scores are assigned only after every batch
-  has finished, so a failed step leaves all `llm_score` values `null`; it never leaves some records scored.
-  The manifest then shows `total_llm_scored` of 0.
+- A blank snippet gets `null` in all four fields. So does a snippet in a language the detector does not cover.
+- **Failure handling.** If the detector cannot be loaded or scoring raises an error (for example PyTorch,
+  Transformers or LightGBM is not installed, the files cannot be downloaded, or memory runs out), the error
+  is reported through the progress callback and the run continues. Scores are assigned only after every
+  snippet has been scored, so a failed step leaves all `agent_score` values `null`; it never leaves some
+  records scored. The manifest then shows `total_agent_scored` of 0.
 
-**Where the weights come from.** The weights (`best_model.pt`) are hosted on the Hugging Face Hub in the
-repository
-[`mrahman2025/sieve-llm-classifier`](https://huggingface.co/mrahman2025/sieve-llm-classifier)
-(`HF_REPO_ID` in `sieve/models/classifier.py`). They are downloaded on first use with `huggingface_hub`
-and cached. If a file `src/sieve/models/artifacts/best_model.pt` exists, it is used instead of
-downloading. The tokenizer and the encoder architecture come from
-[`microsoft/codebert-base`](https://huggingface.co/microsoft/codebert-base). A Hugging Face token is
-optional (config `hf_token`, or the `HF_TOKEN` environment variable in the CLI).
+**Where the detector comes from.** The detector's files are in the `agent-detector/` folder of the Hugging
+Face Hub repository
+[`mrahman2025/sieve-llm-classifier`](https://huggingface.co/mrahman2025/sieve-llm-classifier/tree/main/agent-detector)
+(`HF_REPO_ID`, `HF_SUBFOLDER` and `HF_REVISION` in `sieve/models/agent_detector.py`). SIEVE downloads a
+pinned revision on first use with `huggingface_hub`, caches it, and checks every file against the folder's
+`SHA256SUMS`. Only weights, tree models and tokenizer files are downloaded, never code. If the folder
+`src/sieve/models/artifacts/agent-detector/` holds every file, it is used instead of downloading. A Hugging
+Face token is optional (config `hf_token`, or the `HF_TOKEN` environment variable in the CLI).
 
 **Interpretation and limits.**
 
-- `llm_score` is a **probabilistic signal, not evidence of authorship**. A high score means the snippet
-  resembles the AI-generated examples the classifier was trained on. It does not show that a model wrote
-  the code, and a low score does not show that a person did.
-- The classifier was **trained on code from nine LLMs** (and on human code from repositories created after
-  January 2024).
-- It was **evaluated on a held-out set drawn from the same dataset** by a random split, stratified by
-  language, granularity and label. The AI-generated examples in that set therefore come from the same
-  generators as those in the training data. The evaluation does not show how the score behaves on code from
-  LLMs that were not in the training data, such as newer models, and the About page notes that accuracy may
-  drop for them.
-- Length matters. Only the first 512 tokens of a long snippet are read, and very short snippets can get
-  unreliable scores.
+- `agent_score` is a **probability, not a label**. A high score does not mean an agent wrote the code, or
+  wrote all of it, and a low score does not show that a person did. The reasons explain the detector's
+  decision, not who wrote the code.
+- The detector was trained on **equal numbers** of human snippets (from commits before 29 June 2021) and
+  agent-committed snippets (2025 onward). Scores therefore assume a 50/50 mix: they rank snippets by how
+  agent-like they look and do not estimate the share of agent code in a corpus.
+- It was evaluated with five-fold cross-validation **grouped by repository**, and on human code from
+  repositories created July 2021 to October 2022 (see the About page). Some characteristics partly reflect
+  when code was written: newer human Python is wrongly flagged about twice as often as older human Python.
+- Accuracy on agents and models released after its training data is unknown. Very short snippets get less
+  reliable scores.
 - Use the score to screen, stratify or compare groups of records, and report it as an estimate with these
-  limits.
+  limits. Do not use it to judge individuals. When any record is scored, the manifest's `agent_score`
+  entry repeats these limits and names the detector revision.
 """)
 
 st.divider()
@@ -1471,32 +1496,27 @@ with st.expander("How is 'used imports' different from all imports in the file?"
     This keeps snippets minimal and avoids cluttering prompts with irrelevant imports.
     """)
 
-with st.expander("What is the LLM Score field?"):
+with st.expander("What is the agent score field?"):
     st.markdown("""
-    `llm_score` is P(AI-generated) for the extracted snippet — a probability in [0, 1]
-    produced by a fine-tuned [CodeBERT](https://huggingface.co/microsoft/codebert-base)
-    classifier integrated directly into SIEVE.
+    `agent_score` is P(agent-authored) for the extracted snippet: the detector's estimated probability,
+    in [0, 1], that an AI coding agent wrote it. `agent_score_reasons` lists the 5 named characteristics
+    that moved the score most, with their values and points, and `agent_score_deep_model` the points the
+    deep model adds on top of them.
 
-    Enable it via the **Annotate LLM Score** toggle (CLI `--annotate-llm-score`) before running.
-    The classifier weights (~500MB) are downloaded automatically from HuggingFace Hub on first use.
+    Enable it via the **Annotate Agent Score** toggle (CLI `--annotate-agent-score`) before running.
+    The detector (~510MB) is downloaded automatically from the Hugging Face Hub on first use.
 
-    **Truncation.** The model reads at most 512 tokens (counting the start and end tokens). A longer
-    snippet is scored on its first 512 tokens only, and its `llm_score_truncated` field is `true`.
-    The run summary reports `total_llm_scored` and `total_llm_score_truncated`, and the web UI notes how
-    many scored records were truncated.
+    **Truncation.** The deep model reads at most 508 code tokens. For a longer snippet,
+    `agent_score_truncated` is `true`; the characteristics still cover the whole snippet. The run summary
+    reports `total_agent_scored` and `total_agent_score_truncated`.
 
-    **Batching.** Snippets are sorted by token length (longest first) and scored in batches of up to 64,
-    each padded only to its own longest member instead of to 512. Padding is masked, so this changes
-    speed, not the scores. Results are returned in the original order.
-
-    **Blank snippets and failures.** A blank snippet gets `llm_score` null. If the classifier cannot be
+    **Blank snippets and failures.** A blank snippet gets `agent_score` null. If the detector cannot be
     loaded or fails, the run continues and the scores stay null.
 
-    `llm_score` is a probabilistic signal, not evidence of authorship, and the held-out evaluation does
-    not cover LLMs outside the training data. See **AI-Generated-Code Score** above for how scoring runs
-    and its limits, and the **About the Classifier** page for the training data, architecture, and
-    performance metrics (F1=0.9478, AUROC=0.9902 on a held-out test set of 11,419
-    samples across Python, Java, JavaScript, and C++).
+    `agent_score` is a probability, not a label, and the reasons explain the detector's decision, not who
+    wrote the code. See **Agent-Authored Code Score** above for how scoring runs and its limits, and the
+    **About the Detector** page for the training data and the evaluation (AUROC 0.89 to 0.96 by
+    language, five-fold cross-validation grouped by repository).
     """)
 
 st.divider()
@@ -1661,7 +1681,7 @@ module you can import on its own:
 | Engineered filter | `sieve/core/quality.py` |
 | Extraction | `sieve/core/extraction.py`, with `metrics.py`, `dependencies.py` and `detection.py` |
 | Deduplication | `sieve/core/deduplication.py` |
-| Annotation | `sieve/models/classifier.py` |
+| Annotation | `sieve/models/agent_detector.py`, `characteristics.py`, `tree_worker.py` |
 | Export | `sieve/core/export.py` |
 
 **Order of the stages.**
@@ -1671,7 +1691,7 @@ SIEVEConfig
    ↓
 run_pipeline:  quota check → discovery → [engineered filter]
                → Pass 1 count → Pass 2 extract → Pass 3 refill
-               → [deduplication] → final cap → [LLM score] → export
+               → [deduplication] → final cap → [agent score] → export
 ```
 
 Steps in brackets run only when their setting is on. Pass 1 runs only when **Max Functions** or **Max
@@ -1712,7 +1732,7 @@ Without caps there is no Pass 1 and no allocation: every record is extracted in 
   repositories were found lets the run continue with those and sets `rate_limited`; with none found it
   ends with an error. A repository whose contributors cannot be fetched is skipped and recorded in
   `discovery.excluded`.
-- *Annotation.* A failure to load or run the classifier is reported and the run continues without scores.
+- *Annotation.* A failure to load or run the detector is reported and the run continues without scores.
 - *Not isolated.* Invalid settings, a rejected GitHub token, an exhausted quota before discovery starts,
   and a failure while writing the output end the run with an error.
 
@@ -1725,7 +1745,7 @@ st.divider()
 
 st.header("Extending SIEVE")
 st.markdown("""
-SIEVE has no plug-in registry. Languages, export formats and the classifier are all selected by code
+SIEVE has no plug-in registry. Languages, export formats and the detector are all selected by code
 inside the package, so extending it means editing the source. What each change touches:
 
 #### Adding a language
@@ -1755,24 +1775,25 @@ languages and may need new entries.
   in `sieve/ui/Home.py`, which needs an entry for the new value. The download buttons and the ZIP bundle
   pick up every file in `output_paths` on their own.
 
-#### Replacing the classifier
+#### Replacing the detector
 
-The pipeline uses the classifier through two calls (Phase 5 of `run_pipeline`):
+The pipeline uses the detector through two calls (Phase 5 of `run_pipeline`):
 
-- `LLMCodeClassifier.load(model_dir=<path>, hf_token=<token or None>)` returns the loaded object.
-- `clf.score_batch_detailed(snippets, batch_size=64)` takes a list of `str` and returns a list of the
-  same length and order. Each entry is `None` (the snippet was blank, so no score) or an object with
-  `.score` (float in [0, 1]) and `.truncated` (bool). `ScoreResult` in `sieve/models/classifier.py` is
-  such an object.
+- `AgentCodeDetector.load(model_dir=<path>, hf_token=<token or None>)` returns the loaded object.
+- `detector.score_batch_detailed(snippets, languages=..., kinds=...)` takes three lists of the same length
+  (code as `str`, `"Python"`/`"Java"`/`"JavaScript"`/`"C++"`, and `"function"`/`"class"`) and returns a list
+  of the same length and order. Each entry is `None` (blank snippet or unsupported language, so no score) or
+  an `AgentScore` with `.score` (float in [0, 1]), `.truncated` (bool), `.reasons` (a tuple of `Reason`
+  with `.characteristic`, `.value` and `.points`) and `.deep_model` (float). Both are defined in
+  `sieve/models/agent_detector.py`.
 
-The class also offers `score` and `score_batch`, which the pipeline does not use.
-
-**Not yet pluggable.** `run_pipeline` imports `LLMCodeClassifier` directly, and no setting selects another
-classifier, so a replacement class means editing that import in `sieve/pipeline.py`. Two lighter changes
-need no code change: new weights with the same architecture (a CodeBERT encoder, a dropout and one linear
-output on the first-position state) can be placed at `src/sieve/models/artifacts/best_model.pt`, which is
-used before the Hugging Face download; and `HF_REPO_ID` in `classifier.py` names the Hub repository. The
-tokenizer is always `microsoft/codebert-base`. Likewise, there is no way to add a language, an export
+**Not yet pluggable.** `run_pipeline` imports `AgentCodeDetector` directly, and no setting selects another
+detector, so a replacement class means editing that import in `sieve/pipeline.py`. Two lighter changes
+need no code change: detector files with the same layout (`DETECTOR_FILES` in `agent_detector.py`) can be
+placed in `src/sieve/models/artifacts/agent-detector/`, which is used before the Hugging Face download; and
+`HF_REPO_ID`, `HF_SUBFOLDER` and `HF_REVISION` in `agent_detector.py` name the Hub repository, folder and
+revision. The characteristics (`sieve/models/characteristics.py`) must match the ones the tree models were
+trained on. Likewise, there is no way to add a language, an export
 format or a dependency parser without editing the modules listed above.
 """)
 
@@ -1791,8 +1812,8 @@ st.markdown("""
   a writable `src/sieve/models/artifacts` directory.
 - The environment sets the Streamlit port to 7860, address `0.0.0.0`, headless mode and no usage
   statistics. The command is `streamlit run src/sieve/ui/Home.py --server.port=7860 --server.address=0.0.0.0`.
-- The classifier weights are **not** part of the image. They are downloaded on first use from the Hugging
-  Face Hub repository `mrahman2025/sieve-llm-classifier` into the cache (see **AI-Generated-Code Score**).
+- The detector files are **not** part of the image. They are downloaded on first use from the Hugging
+  Face Hub repository `mrahman2025/sieve-llm-classifier` (folder `agent-detector/`) into the cache (see **Agent-Authored Code Score**).
 
 The front matter of `README.md` declares `sdk: docker` and `app_port: 7860` for the Space.
 
@@ -1861,7 +1882,7 @@ dictionaries. See **Output Files and Export**.
 run summary (`failed_repos`) but not in `manifest.json`, and the manifest does not record how many records
 deduplication removed.
 
-**The AI-generation score is an estimate.** See **AI-Generated-Code Score** for what it can and cannot show.
+**The agent score is an estimate.** See **Agent-Authored Code Score** for what it can and cannot show.
 
 **Metrics are structural proxies.** They describe the shape and size of a snippet, not its difficulty or
 quality. The Maintainability Index is not capped at 100. See **Code Structure Metrics**.

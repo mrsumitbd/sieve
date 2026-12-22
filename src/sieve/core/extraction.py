@@ -40,8 +40,10 @@ class FunctionRecord:
     is_method: bool           # True if inside a class
     parent_class: Optional[str]
     decorators: list[str]
-    llm_score: Optional[float] = None   # P(LLM-generated) — populated by classifier
-    llm_score_truncated: Optional[bool] = None  # True if only the first 512 tokens were scored; None if not scored
+    agent_score: Optional[float] = None   # P(agent-authored), from sieve.models.agent_detector; None if not scored
+    agent_score_truncated: Optional[bool] = None  # True if the deep model saw only the first 508 code tokens; None if not scored
+    agent_score_reasons: Optional[list] = None    # Strongest characteristics behind agent_score: [{"characteristic", "value", "points"}]
+    agent_score_deep_model: Optional[float] = None  # Points from the deep model, not explained by the characteristics
     ast_depth: Optional[int] = None     # Max depth of the parse tree
     ast_num_nodes: Optional[int] = None # Total node count
     ast_node_types: Optional[dict] = None  # Node type → count
@@ -90,8 +92,10 @@ class ClassRecord:
     decorators: list[str]
     start_line: int
     end_line: int
-    llm_score: Optional[float] = None   # P(LLM-generated) — populated by classifier
-    llm_score_truncated: Optional[bool] = None  # True if only the first 512 tokens were scored; None if not scored
+    agent_score: Optional[float] = None   # P(agent-authored), from sieve.models.agent_detector; None if not scored
+    agent_score_truncated: Optional[bool] = None  # True if the deep model saw only the first 508 code tokens; None if not scored
+    agent_score_reasons: Optional[list] = None    # Strongest characteristics behind agent_score: [{"characteristic", "value", "points"}]
+    agent_score_deep_model: Optional[float] = None  # Points from the deep model, not explained by the characteristics
     ast_depth: Optional[int] = None     # Max depth of the parse tree
     ast_num_nodes: Optional[int] = None # Total node count
     ast_node_types: Optional[dict] = None  # Node type → count
