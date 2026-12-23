@@ -594,33 +594,37 @@ if st.session_state.summary:
                     st.markdown(f"- **Lines:** {line_label}")
 
                 agent = record.get("agent_score")
-                agent_note = (
-                    " *(truncated: the deep model saw only the first 508 code tokens)*"
-                    if agent is not None and record.get("agent_score_truncated") else ""
-                )
                 st.markdown(
                     f"- **P(agent-authored):** "
-                    f"{f'{agent:.3f}' if agent is not None else '`not scored`'}{agent_note}"
+                    f"{f'{agent:.3f}' if agent is not None else '`not scored`'}"
                 )
                 reasons = record.get("agent_score_reasons") or []
                 if isinstance(reasons, str):
                     reasons = json.loads(reasons)
                 if agent is not None and reasons:
-                    with st.expander("Why this score"):
-                        st.caption(
-                            "Points are log-odds: positive points push towards agent-authored, "
-                            "negative towards human. They explain the detector's decision, "
-                            "not who wrote the code."
+                    st.markdown("**Why this score**")
+                    st.caption(
+                        "What moved the score most, in points (log-odds): positive points push "
+                        "towards agent-authored, negative points towards human. They explain the "
+                        "detector's decision, not who wrote the code."
+                    )
+                    lines = [
+                        f"- {r['characteristic']} = {r['value']:g}: "
+                        f"**{r['points']:+.2f}** ({'agent' if r['points'] > 0 else 'human'})"
+                        for r in reasons
+                    ]
+                    deep = record.get("agent_score_deep_model")
+                    if deep is not None:
+                        lines.append(
+                            f"- deep model, beyond these characteristics: "
+                            f"**{deep:+.2f}** ({'agent' if deep > 0 else 'human'})"
                         )
-                        rows = [
-                            {"Characteristic": r["characteristic"], "Value": r["value"], "Points": r["points"]}
-                            for r in reasons
-                        ]
-                        deep = record.get("agent_score_deep_model")
-                        if deep is not None:
-                            rows.append({"Characteristic": "deep model (not explained by the characteristics)",
-                                         "Value": None, "Points": deep})
-                        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+                    st.markdown("\n".join(lines))
+                if agent is not None and record.get("agent_score_truncated"):
+                    st.caption(
+                        "Long snippet: the deep model read its first 508 code tokens. "
+                        "The characteristics above cover the whole snippet."
+                    )
 
                 used_imports = record.get("used_imports") or []
                 if isinstance(used_imports, str):

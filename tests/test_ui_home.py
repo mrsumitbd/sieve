@@ -5,6 +5,7 @@ Smoke tests for the token guidance and partial-result warning on the Home page,
 using Streamlit's AppTest. The pipeline is never run.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -98,7 +99,7 @@ class TestHomeTruncationVisibility:
         assert not [t for t in _texts(at.caption) if "truncated" in t.lower()]
 
     @staticmethod
-    def _sample_markdown(tmp_path, **extra):
+    def _sample_view(tmp_path, **extra):
         record = {"repo": "o/r", "file_path": "a.py", "language": "Python",
                   "func_name": "f", "parameters": [], "source_code": "def f(): pass",
                   "used_imports": [], "start_line": 1, "end_line": 1, **extra}
@@ -107,11 +108,21 @@ class TestHomeTruncationVisibility:
         at.session_state["sample"] = ("Function/Method", record, 0, 1)
         at.run()
         assert not at.exception
-        return [m.value for m in at.markdown if "P(agent-authored)" in m.value]
+        return at
 
-    def test_sample_viewer_flags_a_truncated_score(self, tmp_path):
-        (line,) = self._sample_markdown(tmp_path, agent_score=0.87, agent_score_truncated=True)
-        assert "0.870" in line and "truncated" in line.lower() and "508" in line
+    def _score_line(self, at):
+        (line,) = [m.value for m in at.markdown if "P(agent-authored)" in m.value]
+        return line
+
+    @staticmethod
+    def _truncation_notes(at):
+        return [t for t in _texts(at.caption) if "508" in t and "first" in t]
+
+    def test_sample_viewer_notes_a_long_snippet_apart_from_the_score(self, tmp_path):
+        at = self._sample_view(tmp_path, agent_score=0.87, agent_score_truncated=True)
+        line = self._score_line(at)
+        assert "0.870" in line and "508" not in line
+        assert len(self._truncation_notes(at)) == 1
 
     @pytest.mark.parametrize("extra", [
         {"agent_score": 0.87, "agent_score_truncated": False},
@@ -119,9 +130,43 @@ class TestHomeTruncationVisibility:
         {"agent_score": None, "agent_score_truncated": None},
     ])
     def test_sample_viewer_unchanged_when_not_truncated(self, tmp_path, extra):
-        (line,) = self._sample_markdown(tmp_path, **extra)
-        assert "truncated" not in line.lower()
-        assert ("0.870" in line) == (extra.get("agent_score") is not None)
+        at = self._sample_view(tmp_path, **extra)
+        assert ("0.870" in self._score_line(at)) == (extra.get("agent_score") is not None)
+        assert not self._truncation_notes(at)
+
+
+_REASONS = [
+    {"characteristic": "type hints", "value": 0.5, "points": 0.764},
+    {"characteristic": "variety of tokens", "value": 2.8284, "points": -0.4855},
+]
+
+
+class TestHomeScoreExplanation:
+    """The reasons behind a score are shown under it, without opening anything."""
+
+    def _view(self, tmp_path, **extra):
+        return TestHomeTruncationVisibility._sample_view(tmp_path, **extra)
+
+    @pytest.mark.parametrize("reasons", [_REASONS, json.dumps(_REASONS)])     # JSONL list or Parquet text
+    def test_reasons_and_deep_model_are_visible_without_a_click(self, tmp_path, reasons):
+        at = self._view(tmp_path, agent_score=0.9, agent_score_reasons=reasons, agent_score_deep_model=1.84)
+        assert "Why this score" not in [e.label for e in at.expander]
+        (listing,) = [m.value for m in at.markdown if "type hints" in m.value]
+        lines = listing.splitlines()
+        assert len(lines) == 3
+        assert "type hints = 0.5" in lines[0] and "+0.76" in lines[0] and "agent" in lines[0]
+        assert "variety of tokens = 2.8284" in lines[1] and "-0.49" in lines[1] and "human" in lines[1]
+        assert "deep model" in lines[2] and "+1.84" in lines[2]
+        assert any("**Why this score**" == m.value for m in at.markdown)
+
+    def test_no_explanation_without_a_score(self, tmp_path):
+        at = self._view(tmp_path, agent_score=None, agent_score_reasons=None)
+        assert not [m.value for m in at.markdown if "Why this score" in m.value]
+
+    def test_score_without_reasons_shows_no_empty_explanation(self, tmp_path):
+        at = self._view(tmp_path, agent_score=0.4)       # file from the old classifier
+        assert "0.400" in TestHomeTruncationVisibility()._score_line(at)
+        assert not [m.value for m in at.markdown if "Why this score" in m.value]
 
 
 class TestHomeWelcome:
