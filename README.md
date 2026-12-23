@@ -29,7 +29,7 @@ pip install -r requirements.txt
 streamlit run src/sieve/ui/Home.py
 ```
 
-> **Note:** the public Hugging Face Space has 8 GB of RAM. Do not run large corpora there; [run the web UI locally](#run-the-web-ui-locally) or use the CLI instead.
+> **Note:** the public Hugging Face Space has 16 GB of RAM. Do not run large corpora there; [run the web UI locally](#run-the-web-ui-locally) or use the CLI instead.
 
 ---
 
@@ -112,7 +112,7 @@ The CLI also reads `HF_TOKEN` (optional, only for `--annotate-agent-score`). The
 
 #### Run the web UI locally
 
-Repository processing (cloning and extraction) is sequential, so a large run takes a long time and a lot of memory. Run large jobs on your own machine, not on the 8 GB public Space. The full guide is on the Documentation page.
+Repository processing (cloning and extraction) is sequential, so a large run takes a long time and a lot of memory. Run large jobs on your own machine, not on the 16 GB public Space. The full guide is on the Documentation page.
 
 ```bash
 git clone https://github.com/mrsumitbd/sieve.git && cd sieve   # Python 3.11+

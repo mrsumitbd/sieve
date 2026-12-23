@@ -18,7 +18,7 @@ st.set_page_config(
 st.title("📖 SIEVE Documentation")
 st.caption("**S**oftware **I**ngestion & **E**xtraction for **V**erifiable **E**valuation")
 st.info(
-    "**The public Hugging Face Space has 8 GB of RAM.** Do not run large corpora there. "
+    "**The public Hugging Face Space has 16 GB of RAM.** Do not run large corpora there. "
     "Run the web UI on your own machine (see **Run the Web UI Locally** below) or use the CLI."
 )
 st.divider()
@@ -292,7 +292,7 @@ st.divider()
 
 st.header("Run the Web UI Locally")
 st.warning(
-    "The public Hugging Face Space has **8 GB of RAM**. Large runs (many repositories, C++, "
+    "The public Hugging Face Space has **16 GB of RAM**. Large runs (many repositories, C++, "
     "full ASTs, agent scoring) can exhaust it. Run them on your own machine."
 )
 st.markdown("""
@@ -1869,7 +1869,7 @@ The same applies if the repository changed between the two clones.
 with caps set, versions whose counts or discovery differ can allocate the caps differently.
 
 **Processing is sequential.** Repositories are cloned and extracted one after another, so large runs
-are slow. The public Space has 8 GB of RAM; run large corpora locally.
+are slow. The public Space has 16 GB of RAM; run large corpora locally.
 
 **C++ is slower.** See **C++ Parsing Performance**.
 
