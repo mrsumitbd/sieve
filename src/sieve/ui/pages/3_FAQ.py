@@ -302,7 +302,7 @@ with st.expander("How do I download the corpus?"):
 
 with st.expander("The tool crashes or becomes unresponsive during a large run. What should I do?"):
     st.markdown("""
-    The public SIEVE Space on HuggingFace has **8 GB of RAM**, so do not run large corpora there.
+    The public SIEVE Space on HuggingFace has **16 GB of RAM**, so do not run large corpora there.
     For very large runs, the process can exhaust available memory and crash. This is expected
     behavior — not a bug. Run large jobs on your own machine (see **Run the Web UI Locally** on the
     Documentation page) or with the CLI.
@@ -366,7 +366,7 @@ with st.expander("Can I run SIEVE locally via the command line?"):
 
 with st.expander("Can I run the web UI on my own machine?"):
     st.markdown("""
-    Yes, and you should for large runs, since the public Space has 8 GB of RAM. You need Python 3.11
+    Yes, and you should for large runs, since the public Space has 16 GB of RAM. You need Python 3.11
     or newer and git. In short:
 
     ```bash
