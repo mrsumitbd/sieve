@@ -6,7 +6,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The full CI test matrix, on the commit being deployed
+  test:
+    uses: ./.github/workflows/ci.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
   sync:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

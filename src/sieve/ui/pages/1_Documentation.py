@@ -1805,7 +1805,8 @@ st.header("Deployment and CI")
 st.markdown("""
 **Docker image.** The `Dockerfile` in the repository root builds the image that the hosted Space runs:
 
-- Base image `python:3.11-slim`; the system packages `git`, `curl` and `cloc` are installed with `apt`.
+- Base image `python:3.11-slim`; the system packages `git`, `curl`, `cloc` and `libgomp1` (which
+  LightGBM needs) are installed with `apt`.
 - The repository is copied in and `pip install -r requirements.txt` installs SIEVE (the file starts with
   `-e .`) and its dependencies, including PyTorch and Transformers.
 - A user with id 1000 is created, as Hugging Face Spaces requires, with a writable Hugging Face cache and
@@ -1818,12 +1819,14 @@ st.markdown("""
 The front matter of `README.md` declares `sdk: docker` and `app_port: 7860` for the Space.
 
 **Deployment to the Space.** The workflow `.github/workflows/sync_to_hf.yml` runs when a GitHub release is
-**published** or when it is started **manually** (workflow dispatch). It checks out the full history and
+**published** or when it is started **manually** (workflow dispatch). It first runs the CI tests described
+below on the commit being deployed, and stops if any of them fail. It then checks out the full history and
 force-pushes `HEAD` to the `main` branch of the Space repository `mrahman2025/sieve` on Hugging Face,
-using the `HF_TOKEN` secret. The workflow has no test step and does not wait for the CI workflow.
+using the `HF_TOKEN` secret.
 
 **Continuous integration.** The workflow `.github/workflows/ci.yml` runs on pushes to `main` and `dev`,
-on pull requests to `main`, and on manual dispatch. It runs on Ubuntu with Python 3.11 and 3.12:
+on pull requests to `main`, on manual dispatch, and before each deployment to the Space. It runs on
+Ubuntu with Python 3.11 and 3.12:
 
 1. install `requirements-dev.txt`, then `pip install -e .`;
 2. run `pytest` with coverage reporting;
