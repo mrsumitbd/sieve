@@ -284,6 +284,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "decorators": [],
   "start_line": 42,
   "end_line": 61,
+  "start_byte": 1180,
+  "end_byte": 1742,
   "is_method": false,
   "parent_class": null,
   "commit_sha": "a1b2c3d4...",
@@ -319,6 +321,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "used_imports": ["import torch.nn as nn"],
   "start_line": 10,
   "end_line": 45,
+  "start_byte": 214,
+  "end_byte": 1530,
   "commit_sha": "a1b2c3d4...",
   "agent_score": 0.31,
   "agent_score_truncated": false,
@@ -326,6 +330,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "maintainability_index": 68.1
 }
 ```
+
+`start_byte` and `end_byte` give the exact place of a record in its source file: `file_bytes[start_byte:end_byte]` is the text `source_code` was taken from, before its indentation was normalized. They are 0-based byte offsets (not characters) into the file on disk, and the end is exclusive.
 
 ### Manifest (`manifest.json`)
 

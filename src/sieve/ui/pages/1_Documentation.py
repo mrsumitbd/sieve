@@ -869,6 +869,12 @@ every field of the function record (`FunctionRecord`) and the class record (`Cla
 - **Class records** cover classes. The methods of a class also appear as their own function records.
 - `agent_score`, `agent_score_truncated`, `agent_score_reasons` and `agent_score_deep_model` are `null` unless **Annotate Agent Score** is on and the record was
   scored. `ast` is `null` unless **Export Full AST** is on. `commit_sha` is filled by the pipeline.
+- `start_byte` and `end_byte` delimit exactly the text `source_code` is taken from, before its indentation is
+  normalized: in Python, `open(path, "rb").read()[start_byte:end_byte]`. They count bytes of the file on disk,
+  not characters. The span includes Python decorators and the `const name =` of a JavaScript arrow function,
+  while `start_line` is the line of the `def`, `class` or arrow function itself. They refer to the file as git
+  checks it out; if a repository's `.gitattributes` converts line endings on checkout, the file stored at
+  `commit_sha` can have different offsets.
 - The AST fields and the 22 metrics are computed on the record's `source_code`, parsed as a standalone
   snippet. If that parse fails they are `null`.
 - In Parquet, list fields (such as `parameters`) are stored as JSON strings. See **Output Files and Export**.
@@ -892,6 +898,8 @@ with tab_func:
     | `used_imports` | list[str] | Import statements of the file whose imported names appear in `source_code` (see **Import Detection**) |
     | `start_line` | int | First line of the definition in the original file (1-based) |
     | `end_line` | int | Last line of the definition in the original file (1-based) |
+    | `start_byte` | int | Offset of the first byte of the source text in the original file (0-based; see the notes above) |
+    | `end_byte` | int | Offset just past the last byte of the source text, so its length is `end_byte - start_byte` |
     | `is_method` | bool | `true` if defined inside a class |
     | `parent_class` | str \\| null | Name of the enclosing class when `is_method` is `true`, otherwise `null` |
     | `decorators` | list[str] | Decorators or annotations written on the function (for example `@staticmethod`, `@Override`) |
@@ -947,6 +955,8 @@ with tab_class:
     | `decorators` | list[str] | Decorators or annotations written on the class |
     | `start_line` | int | First line of the definition in the original file (1-based) |
     | `end_line` | int | Last line of the definition in the original file (1-based) |
+    | `start_byte` | int | Offset of the first byte of the source text in the original file (0-based; see the notes above) |
+    | `end_byte` | int | Offset just past the last byte of the source text, so its length is `end_byte - start_byte` |
     | `agent_score` | float \\| null | P(agent-authored) from the built-in detector, rounded to 4 decimals. `null` when scoring is off, failed, or the snippet is blank |
     | `agent_score_truncated` | bool \\| null | `true` if the detector's deep model saw only the first 508 code tokens of the snippet; `null` if the record was not scored |
     | `agent_score_reasons` | list[object] \\| null | The 5 characteristics that moved `agent_score` most, strongest first: `{"characteristic", "value", "points"}` (points on the log-odds scale; positive towards agent-authored). `null` if the record was not scored |

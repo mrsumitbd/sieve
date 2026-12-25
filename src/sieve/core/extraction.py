@@ -13,6 +13,7 @@ Reuses the concept from OpenClassGen's extract_skeleton() but:
 import logging
 import os
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator, Optional
@@ -37,6 +38,8 @@ class FunctionRecord:
     used_imports: list[str]   # Import statements whose names are referenced in this function
     start_line: int
     end_line: int
+    start_byte: int           # Offset of the first byte of the source text in the file (0-based)
+    end_byte: int             # Offset just past its last byte: file[start_byte:end_byte]
     is_method: bool           # True if inside a class
     parent_class: Optional[str]
     decorators: list[str]
@@ -92,6 +95,8 @@ class ClassRecord:
     decorators: list[str]
     start_line: int
     end_line: int
+    start_byte: int           # Offset of the first byte of the source text in the file (0-based)
+    end_byte: int             # Offset just past its last byte: file[start_byte:end_byte]
     agent_score: Optional[float] = None   # P(agent-authored), from sieve.models.agent_detector; None if not scored
     agent_score_truncated: Optional[bool] = None  # True if the deep model saw only the first 508 code tokens; None if not scored
     agent_score_reasons: Optional[list] = None    # Strongest characteristics behind agent_score: [{"characteristic", "value", "points"}]
@@ -163,6 +168,62 @@ def _get_parser(language: str):
             f"tree-sitter grammar for {language} not installed. "
             f"Run: pip install tree-sitter-{language.lower()}"
         ) from e
+
+
+# ─── Reading Files ───────────────────────────────────────────────────────────
+
+def _decode_source(raw: bytes) -> str:
+    """The text of a source file: UTF-8, invalid bytes replaced by U+FFFD, line endings as \\n."""
+    return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+_LINE_END_RE = re.compile(rb"\r\n|\r|\n")
+
+
+class _FileOffsets:
+    """
+    Maps byte offsets in the parsed text to byte offsets in the file on disk.
+
+    Extraction parses _decode_source(raw) encoded as UTF-8. That differs from
+    the file where \\r\\n became \\n and where an invalid byte sequence became
+    U+FFFD (3 bytes), so tree-sitter's offsets drift from the file's. A line
+    break is never part of an invalid sequence, so each line can be mapped on
+    its own.
+    """
+
+    def __init__(self, raw: bytes, source: str):
+        self._raw = raw
+        self._identical = raw == source.encode("utf-8")
+        if self._identical:
+            return
+        self._raw_lines: list[tuple[int, int]] = []   # (start, end) in the file, line ending excluded
+        start = 0
+        for match in _LINE_END_RE.finditer(raw):
+            self._raw_lines.append((start, match.start()))
+            start = match.end()
+        self._raw_lines.append((start, len(raw)))
+        self._parsed_starts: list[int] = []           # start of each line in the parsed text
+        start = 0
+        for line in source.split("\n"):
+            self._parsed_starts.append(start)
+            start += len(line.encode("utf-8")) + 1
+
+    def in_file(self, offset: int) -> int:
+        """The file offset of a character boundary given as an offset in the parsed text."""
+        if self._identical:
+            return offset
+        row = bisect_right(self._parsed_starts, offset) - 1
+        column = offset - self._parsed_starts[row]
+        position, end = self._raw_lines[row]
+        while True:
+            try:
+                self._raw[position:end].decode("utf-8")
+                return position + column
+            except UnicodeDecodeError as e:
+                if column <= e.start:
+                    return position + column
+                column -= e.start + len("\ufffd".encode("utf-8"))
+                position += e.end
 
 
 # ─── Generic Utilities ───────────────────────────────────────────────────────
@@ -822,6 +883,8 @@ def _extract_python(source: str, file_path: str, repo: str) -> tuple[list[Functi
                 used_imports=used_imports,
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=source_node.start_byte,
+                end_byte=source_node.end_byte,
                 is_method=parent_class is not None,
                 parent_class=parent_class,
                 decorators=decorators,
@@ -891,6 +954,8 @@ def _extract_python(source: str, file_path: str, repo: str) -> tuple[list[Functi
                 decorators=decorators,
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=source_node.start_byte,
+                end_byte=source_node.end_byte,
             ))
 
     return functions, classes
@@ -1070,6 +1135,8 @@ def _extract_java(source: str, file_path: str, repo: str) -> tuple[list[Function
                 decorators=class_annotations,
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=node.start_byte,
+                end_byte=node.end_byte,
             ))
 
         else:
@@ -1129,6 +1196,8 @@ def _extract_java(source: str, file_path: str, repo: str) -> tuple[list[Function
                 used_imports=used_imports,
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=node.start_byte,
+                end_byte=node.end_byte,
                 is_method=parent_class is not None,
                 parent_class=parent_class,
                 decorators=method_annotations,
@@ -1325,7 +1394,7 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
                 params.append(_node_text(child, source_bytes))
 
         docstring = _js_preceding_comment(node, source_bytes) if not is_arrow else None
-        source_code = _clean_indentation(_node_text(node, source_bytes))
+        source_node = node
 
         if is_arrow:
             # For arrow functions, source_code should include the full assignment
@@ -1334,7 +1403,7 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
             if decl and decl.type == "variable_declarator":
                 lex = decl.parent  # lexical_declaration or variable_declaration
                 if lex and lex.type in ("lexical_declaration", "variable_declaration"):
-                    source_code = _clean_indentation(_node_text(lex, source_bytes))
+                    source_node = lex
 
             # Build signature — detect if arrow body is a block or expression
             arrow_text = _node_text(node, source_bytes)
@@ -1357,6 +1426,7 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
             sig_parts = [f"/** {docstring} */"] + sig_parts
         signature = "\n".join(sig_parts)
 
+        source_code = _clean_indentation(_node_text(source_node, source_bytes))
         used_imports = _filter_used_imports(file_imports, source_code)
 
         functions.append(FunctionRecord(
@@ -1372,6 +1442,8 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
             used_imports=used_imports,
             start_line=node.start_point[0] + 1,
             end_line=node.end_point[0] + 1,
+            start_byte=source_node.start_byte,
+            end_byte=source_node.end_byte,
             is_method=parent_class is not None,
             parent_class=parent_class,
             decorators=[],
@@ -1424,6 +1496,8 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
                 decorators=[],
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=node.start_byte,
+                end_byte=node.end_byte,
             ))
 
         elif node.type == "arrow_function":
@@ -1802,6 +1876,8 @@ def _extract_cpp(source: str, file_path: str, repo: str) -> tuple[list[FunctionR
                 decorators=[],
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=node.start_byte,
+                end_byte=node.end_byte,
             ))
 
         else:
@@ -1843,6 +1919,8 @@ def _extract_cpp(source: str, file_path: str, repo: str) -> tuple[list[FunctionR
                 used_imports=used_imports,
                 start_line=node.start_point[0] + 1,
                 end_line=node.end_point[0] + 1,
+                start_byte=node.start_byte,
+                end_byte=node.end_byte,
                 is_method=effective_is_method,
                 parent_class=effective_parent_class,
                 decorators=[],
@@ -2036,7 +2114,8 @@ def extract_from_file(
     """
     stored_path = relative_path if relative_path is not None else file_path
     try:
-        source = Path(file_path).read_text(encoding="utf-8", errors="replace")
+        raw = Path(file_path).read_bytes()
+        source = _decode_source(raw)
     except Exception as e:
         logger.warning(f"Could not read {file_path}: {e}")
         return [], []
@@ -2068,6 +2147,12 @@ def extract_from_file(
     except Exception as e:
         logger.warning(f"Extraction failed for {file_path}: {e} — skipping file")
         return [], []
+
+    # ── Byte offsets: from the parsed text to the file on disk ────────────────
+    offsets = _FileOffsets(raw, source)
+    for record in functions + classes:
+        record.start_byte = offsets.in_file(record.start_byte)
+        record.end_byte   = offsets.in_file(record.end_byte)
 
     # ── AST feature annotation ────────────────────────────────────────────────
     for record in functions + classes:
@@ -2143,7 +2228,7 @@ def count_repo_contents(
     # uses as well.
     for file_path in _iter_source_files(root, extensions, language=language):
         try:
-            source = file_path.read_text(encoding="utf-8", errors="replace")
+            source = _decode_source(file_path.read_bytes())
 
             # Skip minified JS (same content rule as extract_from_file)
             if language == "JavaScript" and _looks_minified_js(source):
