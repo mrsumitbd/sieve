@@ -18,7 +18,7 @@ from sieve.core.extraction import _extract_python
 FUNCTION_COLUMNS = {
     "repo", "file_path", "language", "func_name", "parameters",
     "return_annotation", "docstring", "source_code", "signature",
-    "used_imports", "start_line", "end_line", "is_method",
+    "used_imports", "start_line", "end_line", "start_byte", "end_byte", "is_method",
     "parent_class", "decorators", "agent_score", "agent_score_truncated",
     "agent_score_reasons", "agent_score_deep_model",
 }
@@ -26,7 +26,7 @@ CLASS_COLUMNS = {
     "repo", "file_path", "language", "class_name", "parent_classes",
     "method_names", "method_count", "has_constructor", "docstring",
     "source_code", "skeleton", "decorators", "used_imports",
-    "start_line", "end_line", "agent_score", "agent_score_truncated",
+    "start_line", "end_line", "start_byte", "end_byte", "agent_score", "agent_score_truncated",
     "agent_score_reasons", "agent_score_deep_model",
 }
 
