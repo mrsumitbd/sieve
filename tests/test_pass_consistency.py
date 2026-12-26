@@ -111,7 +111,7 @@ FIXTURES = {
         ],
         "drop_test_names": [
             "src/app.test.js", "src/app.spec.js", "src/test_helpers.js",
-            "src/TestWidget.js", "src/Button.test.js",
+            "src/TestWidget.js", "src/Button.test.js", "src/Button.test.jsx", "src/Button.spec.jsx",
         ],
         "drop_test_dirs": [
             "test/helpers.js", "tests/helpers.js", "__tests__/helpers.js",
@@ -187,6 +187,7 @@ class TestIsTestFile:
         "TestApp.java", "AppTest.java", "TestUtils.java", "ServiceTest.java",
         # JavaScript / TypeScript
         "app.test.js", "app.spec.js", "app.test.ts", "app.spec.ts", "test_helpers.js", "TestWidget.js",
+        "app.test.jsx", "app.spec.jsx",
         # C++
         "x_test.cpp", "y_test.cc", "test_z.cpp", "test_w.cc", "test_v.h", "TestX.cpp", "TestX.h",
         # directories in front of the name never matter

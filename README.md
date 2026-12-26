@@ -333,6 +333,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
 
 `start_byte` and `end_byte` give the exact place of a record in its source file: `file_bytes[start_byte:end_byte]` is the text `source_code` was taken from, before its indentation was normalized. They are 0-based byte offsets (not characters) into the file on disk, and the end is exclusive.
 
+`contains_jsx` is `true` or `false` on JavaScript records and `null` for the other languages. JSX is common in plain `.js` files too, so use this field, not the file extension, to keep or drop it.
+
 ### Manifest (`manifest.json`)
 
 A JSON file capturing the config (never any token), per-repo metadata and summary statistics. Share it so others can see how the corpus was built (a rerun can give a different corpus, see *Known Limitations*). The full layout, with the fields that can be `null`, is under *manifest.json Layout* on the Documentation page. It records:
@@ -393,7 +395,7 @@ The full list is on the Documentation page. In short:
 - **No snapshot date.** Results depend on when the run happens, and the default branch HEAD at that moment is what is cloned. The manifest records `generated_at`, a `collected_at` timestamp per repository and the cloned `commit_sha` on each record, not a fixed snapshot.
 - **Skipped directories.** `vendor`, `vendored`, `third_party`, `third-party`, `site-packages`, `node_modules`, `dist`, `build`, `venv`, `.venv`, `.tox` and `.eggs` are skipped, at any depth. `external` and `env` are not skipped.
 - **Minified and bundled JavaScript.** Files named `*.min.js` or `*.bundle.js`, files with very long lines, and files with the module code of webpack, Browserify, Parcel, esbuild or Rolldown are skipped. Unminified Rollup bundles and unminified libraries copied into a repository are not recognised.
-- **Test-file rules are not language-specific.** A file name that starts with `Test` is dropped in every language (so `Testimonials.js` too), and `test/`, `tests/`, `__tests__/`, `spec/` and `specs/` directories are skipped. `*Tests.java`, `*IT.java`, `*.test.jsx` and `foo_test.h` are not treated as tests.
+- **Test-file rules are not language-specific.** A file name that starts with `Test` is dropped in every language (so `Testimonials.js` too), and `test/`, `tests/`, `__tests__/`, `spec/` and `specs/` directories are skipped. `*Tests.java`, `*IT.java` and `foo_test.h` are not treated as tests.
 - **A narrow Pass 1 / Pass 2 gap.** Pass 1 counts exactly what Pass 2 extracts, except that a file which parses but fails while its records are built is counted in Pass 1 and dropped in Pass 2.
 - **The agent score is an estimate.** It is a probability, not evidence of authorship; it assumes a 50/50 mix of human and agent code, and its accuracy on future agents is unknown.
 - **Sequential processing.** Repositories are processed one after another, not in parallel, so large runs are slow.

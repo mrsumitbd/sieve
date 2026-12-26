@@ -743,6 +743,9 @@ parses the source files of the selected language.
 | JavaScript | `.js`, `.jsx` |
 | C++ | `.cpp`, `.cc`, `.cxx`, `.h`, `.hpp`, `.hxx` |
 
+JSX is kept in both `.js` and `.jsx` files, and each JavaScript record says whether it has any in
+`contains_jsx`, so a study that does not want React components can filter them out.
+
 TypeScript (`.ts`, `.tsx`) and the JavaScript module extensions `.mjs` and `.cjs` are **not**
 processed.
 
@@ -759,10 +762,10 @@ are case-sensitive, and apply to **every language**:
 | Rule | Skipped file names |
 |------|--------------------|
 | Name starts with | `test_` or `Test` |
-| Name ends with | `_test.py`, `Test.java`, `.test.js`, `.spec.js`, `.test.ts`, `.spec.ts`, `_test.cpp`, `_test.cc` |
+| Name ends with | `_test.py`, `Test.java`, `.test.js`, `.spec.js`, `.test.jsx`, `.spec.jsx`, `.test.ts`, `.spec.ts`, `_test.cpp`, `_test.cc` |
 
 So `test_utils.py`, `TestApp.py`, `Testimonials.js`, `TestX.cpp`, `UserTest.java` and `foo_test.cc` are
-skipped, while `test.py`, `testing.py`, `conftest.py`, `FooTests.java`, `FooIT.java`, `Foo.test.jsx`,
+skipped, while `test.py`, `testing.py`, `conftest.py`, `FooTests.java`, `FooIT.java`,
 `foo_test.h` and `foo_test.cxx` are not. This is a name rule, not a detector of test code.
 
 **Minified and bundled files (JavaScript only).** A file is skipped when any of these holds:
@@ -921,6 +924,7 @@ with tab_func:
     | `ast_num_nodes` | int \\| null | Number of nodes in the parse tree, anonymous tokens included. Always exported |
     | `ast_node_types` | dict \\| null | Node type to count mapping. Always exported |
     | `ast` | dict \\| null | Full parse tree as nested JSON, only with Export Full AST (see **AST Representation**); otherwise `null` |
+    | `contains_jsx` | bool \\| null | JavaScript: `true` if `source_code` contains JSX markup, from `.js` and `.jsx` files alike. `null` for the other languages |
     | `commit_sha` | str \\| null | Commit that was cloned (`git rev-parse HEAD`), for building a GitHub permalink with `file_path` and `start_line`. `null` if it could not be read |
     | `loc` | int \\| null | Total lines of the snippet |
     | `sloc` | int \\| null | Non-blank lines that contain no comment (a line of code with a trailing comment is counted in `comments` instead) |
@@ -975,6 +979,7 @@ with tab_class:
     | `ast_num_nodes` | int \\| null | Number of nodes in the parse tree, anonymous tokens included. Always exported |
     | `ast_node_types` | dict \\| null | Node type to count mapping. Always exported |
     | `ast` | dict \\| null | Full parse tree as nested JSON, only with Export Full AST (see **AST Representation**); otherwise `null` |
+    | `contains_jsx` | bool \\| null | JavaScript: `true` if `source_code` contains JSX markup, from `.js` and `.jsx` files alike. `null` for the other languages |
     | `commit_sha` | str \\| null | Commit that was cloned (`git rev-parse HEAD`), for building a GitHub permalink with `file_path` and `start_line`. `null` if it could not be read |
     | `loc` | int \\| null | Total lines of the snippet |
     | `sloc` | int \\| null | Non-blank lines that contain no comment (a line of code with a trailing comment is counted in `comments` instead) |
@@ -1879,7 +1884,7 @@ could re-fetch later.
 
 **The test-name rules are not language-specific.** A file name that starts with `Test` is dropped in
 every language, so `Testimonials.js` and `TestApp.py` are dropped along with real tests. File names such
-as `FooTests.java`, `FooIT.java`, `Foo.test.jsx` and `foo_test.h` are not treated as tests and stay in
+as `FooTests.java`, `FooIT.java` and `foo_test.h` are not treated as tests and stay in
 the corpus. Test directories are matched by exact name (`test`, `tests`, `__tests__`, `spec`, `specs`).
 
 **One narrow Pass 1 / Pass 2 gap.** Pass 1 counts exactly what Pass 2 extracts, with one exception: a
