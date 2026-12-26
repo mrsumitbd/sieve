@@ -99,6 +99,7 @@ def make_repo(name, *outcomes, stars=100):
     repo.default_branch = "main"
     repo.license = None
     repo.topics = []
+    repo.created_at = None
     repo.pushed_at = None
     repo.get_commits.return_value = [MagicMock()]
 
@@ -435,9 +436,11 @@ class TestUnknownCountInTheUI:
             "output_paths": {}, "repo_metadata": [], "rate_limited": False,
             "repo_stats": [
                 {"repo": "o/big", "stars": 10, "contributors": None, "functions": 2, "classes": 0,
-                 "test_suite_present": True, "test_confidence": 0.9, "license": "MIT"},
+                 "test_suite_present": True, "test_confidence": 0.9, "age_days": 400,
+              "linter_present": True, "formatter_present": False, "license": "MIT"},
                 {"repo": "o/small", "stars": 20, "contributors": 5, "functions": 1, "classes": 0,
-                 "test_suite_present": False, "test_confidence": 0.1, "license": "MIT"},
+                 "test_suite_present": False, "test_confidence": 0.1, "age_days": None,
+              "linter_present": False, "formatter_present": False, "license": "MIT"},
             ],
         }
         at.run()
@@ -446,6 +449,10 @@ class TestUnknownCountInTheUI:
         assert shown, "per-repository table not rendered"
         # Known counts must stay whole numbers next to the unknown one (not 5.0).
         assert str(shown[0]["Contributors"].tolist()[1]) == "5"
+        # The same holds for the age, which is unknown for the second repository.
+        assert str(shown[0]["Age (days)"].tolist()[0]) == "400"
+        assert shown[0]["Has Linter"].tolist() == [True, False]
+        assert shown[0]["Has Formatter"].tolist() == [False, False]
 
 
 # ─── 4. The manifest's discovery block ────────────────────────────────────────

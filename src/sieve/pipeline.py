@@ -57,6 +57,7 @@ from sieve.core.extraction import (
 )
 from sieve.core.deduplication import deduplicate
 from sieve.core.export import count_agent_scored, count_agent_truncated, export_dataset
+from sieve.core.style import detect_style_tools
 from sieve.core.quality import collect_metrics, apply_filters, RepoQualityMetrics
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,9 @@ def _process_repo(
             # Test suite detection — used for metadata only
             test_report = detect_test_suite(clone_path, config.language)
 
+            # Linter and formatter configuration, also metadata only
+            style_report = detect_style_tools(clone_path, config.language)
+
             commit_sha = _read_commit_sha(clone_path)
 
             # Extraction with per-repo caps
@@ -223,6 +227,8 @@ def _process_repo(
                 "url": repo_meta.url,
                 "stars": repo_meta.stars,
                 "contributors": repo_meta.contributors,
+                "created_at": repo_meta.created_at,
+                "age_days": repo_meta.age_days,
                 "last_commit_date": repo_meta.last_commit_date,
                 "default_branch": repo_meta.default_branch,
                 "license_spdx": repo_meta.license_spdx,
@@ -230,6 +236,7 @@ def _process_repo(
                 "collected_at": repo_meta.collected_at,
                 "topics": repo_meta.topics,
                 "test_suite": test_report.to_dict(),
+                "style_tools": style_report.to_dict(),
                 "dependencies": dependencies,
                 # Source files passed over because they sit in vendored/generated/virtualenv dirs
                 "extraction_files_skipped": files_skipped,
@@ -899,6 +906,9 @@ def run_pipeline(
                 "classes": sum(1 for c in all_classes if c.repo == m["full_name"]),
                 "test_suite_present": m["test_suite"]["test_suite_present"],
                 "test_confidence": m["test_suite"]["confidence"],
+                "age_days": m["age_days"],
+                "linter_present": m["style_tools"]["linter_present"],
+                "formatter_present": m["style_tools"]["formatter_present"],
                 "license": m.get("license_spdx") or "Unknown",
             }
             for m in repo_metadata_list

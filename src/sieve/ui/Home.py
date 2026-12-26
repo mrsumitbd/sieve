@@ -440,18 +440,22 @@ if st.session_state.summary:
 
         with st.expander("📋 Per-Repository Detail"):
             display_df = df[[
-                "repo", "stars", "contributors",
+                "repo", "stars", "contributors", "age_days",
                 "functions", "classes",
-                "test_suite_present", "test_confidence", "license",
+                "test_suite_present", "test_confidence",
+                "linter_present", "formatter_present", "license",
             ]].copy()
             display_df.columns = [
-                "Repo", "Stars", "Contributors",
+                "Repo", "Stars", "Contributors", "Age (days)",
                 "Functions/Methods", "Classes",
-                "Has Tests", "Test Confidence", "License",
+                "Has Tests", "Test Confidence",
+                "Has Linter", "Has Formatter", "License",
             ]
             # Repos whose contributor list GitHub would not return have no count;
             # a nullable integer column keeps the known counts whole (5, not 5.0).
+            # The age is treated the same way: GitHub may not report a creation date.
             display_df["Contributors"] = display_df["Contributors"].astype("Int64")
+            display_df["Age (days)"] = display_df["Age (days)"].astype("Int64")
             st.dataframe(display_df, width="stretch", hide_index=True)
 
         # ── Dependency Graph ──────────────────────────────────────────────────

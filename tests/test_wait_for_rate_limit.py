@@ -174,6 +174,7 @@ def mock_repo(name, n_users=5):
     repo.default_branch = "main"
     repo.license = None
     repo.topics = ["t"]
+    repo.created_at = None
     repo.pushed_at = None
     commit = MagicMock()
     commit.commit.committer.date = datetime(2024, 5, 1, tzinfo=UTC)
@@ -1293,7 +1294,8 @@ class _GitHubLookalike:
                     body = {"total_count": outer.repos, "incomplete_results": False, "items": [
                         {"id": i, "name": f"r{i}", "full_name": f"o/r{i}", "html_url": f"https://github.com/o/r{i}",
                          "url": f"{base}/repos/o/r{i}", "stargazers_count": 100 - i, "default_branch": "main",
-                         "license": None, "topics": ["t"], "pushed_at": "2024-05-01T00:00:00Z",
+                         "license": None, "topics": ["t"],
+                         "created_at": "2024-01-01T00:00:00Z", "pushed_at": "2024-05-01T00:00:00Z",
                          "owner": {"login": "o", "type": "User"}} for i in range(outer.repos)]}
                 elif "/contributors" in self.path:
                     body = [{"login": f"u{k}", "type": "User"} for k in range(5)]
