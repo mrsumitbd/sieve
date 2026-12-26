@@ -391,10 +391,11 @@ st.markdown("""
 |-----------|-------------|
 | **Start Date** | Only include repos **created** on or after this date (web UI field: **Repo Creation Lower Bound**), e.g. an LLM's release date for contamination-aware evaluation, or any reference date to bound a corpus to a development era for other studies. |
 | **End Date** | Only include repos **created** on or before this date (web UI field: **Repo Creation Upper Bound**). Default: 30 days before today. Filters out very new repos with little code. |
+| **Pushed Since** | Optional. Only include repos last **pushed** to on or after this date (web UI field: **Last Push On or After (optional)**). Default: no push-date filter. |
 
 The GitHub search query combines `created:START..END` with `stars:>=MIN_STARS`,
 `fork:false`, and `archived:false`, and sorts results by stars in descending order.
-It filters on **repository creation date**, not last push date. This distinction matters
+Start Date and End Date filter on **repository creation date**, not last push date. This distinction matters
 whenever you need to know when a repository came into existence, not just when
 it was last touched: for contamination-aware corpus building, a repo created
 after an LLM's cutoff did not exist when it was trained (though SIEVE does not
@@ -406,6 +407,24 @@ regardless of any LLM.
 class comes from a repository created on or after Jan 1 2024. SIEVE does not verify
 the origin of individual snippets, so code in a new repository may still have been
 copied or migrated from older sources.
+
+**Older repositories that are still active.** Set End Date and Pushed Since together. For example,
+repositories created before 2020 and pushed to in 2026 or later:
+
+```bash
+sieve run --language Python --start-date 2008-01-01 --end-date 2019-12-31 --pushed-since 2026-01-01
+```
+
+Both dates are inclusive, so "created before 2020" is an End Date of 2019-12-31. Pushed Since adds
+`pushed:>=DATE` to the query. Three things to know about it:
+
+- It uses GitHub's time of the **last push to any branch**, recorded per repository as `pushed_at` in
+  the manifest. The latest commit on the default branch (`last_commit_date`) can be older than that.
+- It says that the repository was active, not that its code is new. The extracted code can be from any
+  time in the repository's history, so do not use this filter in place of Start Date for
+  contamination-aware evaluation.
+- GitHub keeps only the last push. The filter cannot select repositories that were active in some past
+  period and pushed to again since, and the same query matches different repositories later on.
 """)
 
 st.subheader("Repository Filters")
@@ -487,6 +506,7 @@ CLI and config / web UI. "none" means no cap.
 | Language | `--language` | `language` | Programming Language | required / Python |
 | Start date | `--start-date` | `start_date` | Repo Creation Lower Bound | required / 2024-01-01 |
 | End date | `--end-date` | `end_date` | Repo Creation Upper Bound | CLI: 30 days before today; config: required / 30 days before today |
+| Pushed since | `--pushed-since` | `pushed_since` | Last Push On or After (optional) | none / none (no push-date filter) |
 | Minimum stars | `--min-stars` | `min_stars` | Minimum Stars | 10 / 50 |
 | Minimum contributors | `--min-contributors` | `min_contributors` | Minimum Contributors | 1 / 5 |
 | Max repos | `--max-repos` | `max_repos` | Max Repos (0 = no cap) | none / 20 |
@@ -516,8 +536,8 @@ st.divider()
 st.header("Repository Discovery")
 st.markdown("""
 SIEVE finds repositories with GitHub's repository search, using the qualifiers `language`,
-`created:START..END`, `stars:>=MIN_STARS`, `fork:false` and `archived:false`, sorted by stars,
-highest first. GitHub returns at most **1,000 results per search query**, however many repositories
+`created:START..END`, `stars:>=MIN_STARS`, `fork:false` and `archived:false`, plus `pushed:>=DATE`
+when **Pushed Since** is set, sorted by stars, highest first. GitHub returns at most **1,000 results per search query**, however many repositories
 match.
 
 **How results beyond the 1,000-result limit are collected**
@@ -1313,6 +1333,7 @@ present with a value of the stated type (a list or count can be empty or 0).
 |-----|------|-------|
 | `language` | str | no |
 | `start_date`, `end_date` | str (`YYYY-MM-DD`) | no |
+| `pushed_since` | str (`YYYY-MM-DD`) | **yes** (`null` = no push-date filter) |
 | `min_stars`, `min_contributors` | int | no |
 | `max_repos`, `max_functions`, `max_classes` | int | **yes** (`null` = no cap) |
 | `granularity` | list[str] (`function`, `class`) | no |
@@ -1340,6 +1361,7 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `contributors` | int | **yes** | Exact contributor count without bots; `null` when GitHub would not list them (too many) |
 | `created_at` | str | **yes** | ISO 8601 time the repository was created on GitHub; `null` if GitHub did not report it |
 | `age_days` | int | **yes** | Repository age: whole days from `created_at` to `collected_at`; `null` if `created_at` is. This is the age of the repository on GitHub, not of its code: a project moved to GitHub with its history is older |
+| `pushed_at` | str | **yes** | ISO 8601 time of the last push to any branch when discovered, which `pushed_since` filters on; `null` if GitHub did not report it |
 | `last_commit_date` | str | no | ISO 8601 time of the latest commit. If that lookup fails it falls back to the repository's last push time, and to the text `unknown` if there is none |
 | `default_branch` | str | no | The branch that was cloned |
 | `license_spdx` | str | **yes** | SPDX identifier of the license; `null` if GitHub reports none (GitHub may also report `NOASSERTION`) |

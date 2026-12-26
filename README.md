@@ -236,6 +236,7 @@ The detector combines a contrastive UniXcoder model with one gradient-boosted tr
 | `language` | `--language` | required; web UI: `Python` | `Python`, `Java`, `JavaScript`, `C++` |
 | `start_date` | `--start-date` | required; web UI: 2024-01-01 | Earliest repository **creation** date (`YYYY-MM-DD`). Bounds repository age; it does not verify the origin of each snippet |
 | `end_date` | `--end-date` | required in config; CLI and web UI: 30 days before today | Latest repository creation date; on or after `start_date` |
+| `pushed_since` | `--pushed-since` | none (no push-date filter) | Only repositories last pushed to on or after this date. With `end_date` it selects older repositories that are still active, e.g. `--end-date 2019-12-31 --pushed-since 2026-01-01`. A recent push does not mean the code is recent |
 | `min_stars` | `--min-stars` | CLI/config: 10; web UI: 50 | Minimum GitHub stars |
 | `min_contributors` | `--min-contributors` | CLI/config: 1; web UI: 5 | Minimum contributors, at least 1. Bots are not counted |
 | `max_repos` | `--max-repos` | none (no cap); web UI: 20 | Cap on repositories to process. Omit it (`null` in a config file) for no cap, otherwise it must be at least 1. Web UI: 0 means no cap |
@@ -345,7 +346,7 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
 
 A JSON file capturing the config (never any token), per-repo metadata and summary statistics. Share it so others can see how the corpus was built (a rerun can give a different corpus, see *Known Limitations*). The full layout, with the fields that can be `null`, is under *manifest.json Layout* on the Documentation page. It records:
 
-- `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count, age, linter and formatter configuration and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_agent_scored`, `total_agent_score_truncated`).
+- `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count, age, last push, linter and formatter configuration and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_agent_scored`, `total_agent_score_truncated`).
 - `discovery`: whether the repository search covered everything that matched, the exact search queries sent to GitHub and when (`queries`), the number of date windows, single days that held more than 1,000 repositories, repositories dropped because their contributors could not be fetched, and how long the run waited on rate limits.
 - `extraction`: the directory names extraction skips, how many source files that skipped, and how many JavaScript files were skipped as minified or bundled.
 

@@ -91,6 +91,7 @@ def run(
     language: Optional[str] = typer.Option(None, help="Programming language"),
     start_date: Optional[str] = typer.Option(None, help="Repo creation lower bound (YYYY-MM-DD). E.g. an LLM's release date for contamination-aware evaluation, or any reference date to bound a corpus to a development era (bounds repo age, not the origin of each snippet)."),
     end_date: Optional[str] = typer.Option(None, help="Repo creation upper bound (YYYY-MM-DD). Default: 30 days before today."),
+    pushed_since: Optional[str] = typer.Option(None, help="Only repos last pushed to on or after this date (YYYY-MM-DD). With --end-date it selects older repos that are still active. Omit for no push-date filter"),
     min_stars: int = typer.Option(10, help="Minimum stars"),
     min_contributors: int = typer.Option(1, help="Minimum contributors"),
     max_repos: Optional[int] = typer.Option(None, help="Max repos to process. Omit for no cap; otherwise must be >= 1"),
@@ -130,6 +131,7 @@ def run(
             parsed_start    = date.fromisoformat(start_date)
             _default_end    = date.today() - timedelta(days=30)
             parsed_end      = date.fromisoformat(end_date) if end_date else _default_end
+            parsed_pushed   = date.fromisoformat(pushed_since) if pushed_since else None
         except ValueError as e:
             console.print(f"[red]Invalid date format: {e}. Use YYYY-MM-DD.[/red]")
             raise typer.Exit(1)
@@ -139,6 +141,7 @@ def run(
                 language=language,
                 start_date=parsed_start,
                 end_date=parsed_end,
+                pushed_since=parsed_pushed,
                 min_stars=min_stars,
                 min_contributors=min_contributors,
                 max_repos=max_repos,

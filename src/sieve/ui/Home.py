@@ -114,9 +114,13 @@ with st.sidebar:
     # Default end_date = 30 days before today
     _default_end = date.today() - __import__("datetime").timedelta(days=30)
 
+    # Before GitHub's first repositories. Without it the pickers stop 10 years before their default.
+    _EARLIEST_DATE = date(2007, 1, 1)
+
     start_date = st.date_input(
         "Repo Creation Lower Bound",
         value=date(2024, 1, 1),
+        min_value=_EARLIEST_DATE,
         help=(
             "Only repos created on or after this date are included. "
             "For contamination-aware evaluation, set this to the **release date** "
@@ -129,6 +133,7 @@ with st.sidebar:
     end_date = st.date_input(
         "Repo Creation Upper Bound",
         value=_default_end,
+        min_value=_EARLIEST_DATE,
         help=(
             "Only repos created on or before this date are included. "
             "Default: 30 days before today, allowing time for initial "
@@ -137,6 +142,17 @@ with st.sidebar:
     )
     if end_date < start_date:
         st.error("Repo Creation Upper Bound must be on or after Repo Creation Lower Bound.")
+    pushed_since = st.date_input(
+        "Last Push On or After (optional)",
+        value=None,
+        min_value=_EARLIEST_DATE,
+        help=(
+            "Only repos last pushed to on or after this date are included. "
+            "Empty: no push-date filter. Together with **Repo Creation Upper Bound** "
+            "it selects older repos that are still active. A recent push does not "
+            "mean that the code is recent."
+        ),
+    )
 
     st.subheader("Repository Filters")
     min_stars        = st.number_input("Minimum Stars",        min_value=0, value=50,  step=10)
@@ -253,6 +269,7 @@ if run_button:
                 language=language,
                 start_date=start_date,
                 end_date=end_date,
+                pushed_since=pushed_since,
                 min_stars=int(min_stars),
                 min_contributors=int(min_contributors),
                 max_repos=cap_repos,
@@ -774,6 +791,7 @@ with st.expander("📋 Current Configuration (JSON)"):
             "language":         language,
             "start_date":           str(start_date),
             "end_date":             str(end_date),
+            "pushed_since":     str(pushed_since) if pushed_since else None,
             "min_stars":        int(min_stars),
             "min_contributors": int(min_contributors),
             "max_repos":        cap_repos,

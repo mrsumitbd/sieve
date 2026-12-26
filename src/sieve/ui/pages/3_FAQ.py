@@ -77,7 +77,9 @@ with st.expander("How does SIEVE support contamination-aware evaluation?"):
 
     This is stronger than filtering by last push date (`pushed:`), which would
     still include repositories created before the cutoff that were merely updated
-    after it. Old code in those repos could still be in the training data.
+    after it. Old code in those repos could still be in the training data. The
+    optional **Last Push On or After** filter is for finding older repositories
+    that are still active, not for this purpose.
 
     **How to use it:** Set **Repo Creation Lower Bound** to the release date of
     the LLM(s) you are evaluating (see the next entry for why the release date
