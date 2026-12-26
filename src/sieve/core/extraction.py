@@ -1994,9 +1994,9 @@ def is_test_file(path) -> bool:
 
 
 def _is_vendored_or_minified_js_name(relative_path: str) -> bool:
-    """JavaScript files dropped on their path alone: *.min.js, or anything with node_modules in the path."""
+    """JavaScript files dropped on their path alone: *.min.js, *.bundle.js, or anything with node_modules in the path."""
     fp = relative_path.lower()
-    return fp.endswith(".min.js") or "node_modules" in fp
+    return fp.endswith((".min.js", ".bundle.js")) or "node_modules" in fp
 
 
 def _looks_minified_js(source: str) -> bool:
@@ -2007,6 +2007,43 @@ def _looks_minified_js(source: str) -> bool:
     max_line = max(len(l) for l in lines)
     avg_line = sum(len(l) for l in lines) / len(lines)
     return max_line > 1000 or avg_line > 300
+
+
+# Code that bundlers write into their output and that hand-written files do not
+# contain. A bundle that was not minified has ordinary line lengths, so
+# _looks_minified_js misses it. The patterns match the generated code itself,
+# not a mention of its name, so a webpack config that refers to
+# __webpack_require__ is kept. Rollup writes no such code, so an unminified
+# Rollup bundle cannot be recognised this way.
+_JS_BUNDLE_MARKERS = re.compile(
+    r"""
+    # webpack, entry file (after "return" in its UMD form)
+      ^(?:return[ ])?/\*{6}/[^\n]*//[ ]webpackBootstrap
+    | ^[ \t/*]*function[ ]__webpack_require__\(
+    # webpack 1-3, chunk
+    | ^webpackJsonp\w*\(\[
+    # webpack 4 and later, chunk for browsers, then for Node
+    | ^\([^\n]{0,40}\[["']webpack(?:Jsonp|Chunk)[^\n]*\.push\(\[
+    | ^exports\.ids[ ]=[ ]\[[^\n]*\];\nexports\.modules[ ]=[ ]\{
+    # Browserify
+    | function[ ]\w\(\w,\w\)\{if\(!\w\[\w\]\)\{if\(!\w\[\w\]\)
+    # Parcel
+    | ^//[ ]modules[ ]are[ ]defined[ ]as[ ]an[ ]array\n//[ ]\[[ ]module[ ]function,
+    # esbuild and Rolldown, when they wrap a CommonJS module
+    | ^[ \t]*var[ ]__commonJS\w*[ ]=[ ]\(
+    """,
+    re.MULTILINE | re.VERBOSE,
+)
+
+
+def _looks_bundled_js(source: str) -> bool:
+    """JavaScript dropped on its content: it carries the module loader or chunk wrapper of a bundler."""
+    return _JS_BUNDLE_MARKERS.search(source) is not None
+
+
+def _is_generated_js(source: str) -> bool:
+    """The content rule for JavaScript, shared by both passes: minified or bundled."""
+    return _looks_minified_js(source) or _looks_bundled_js(source)
 
 
 def _count_files_with_extensions(top: str, extensions: set[str]) -> int:
@@ -2036,8 +2073,8 @@ def _iter_source_files(
     Files are eligible when their extension is in extensions, they are not
     test files (is_test_file) and, for language "JavaScript", they are not
     vendored or minified by name (_is_vendored_or_minified_js_name). Content
-    based rules (minified JS) need the file text and are applied by the
-    callers through _looks_minified_js.
+    based rules (minified and bundled JS) need the file text and are applied by
+    the callers through _is_generated_js.
 
     If skipped is given (a one-element list), the number of files with a
     matching extension inside EXTRACTION_SKIP_DIRS subtrees is added to
@@ -2088,6 +2125,31 @@ def count_skipped_files(repo_path: str, language: str) -> int:
     return skipped[0]
 
 
+def count_minified_files(repo_path: str, language: str) -> int:
+    """
+    How many JavaScript files extraction passed over as minified or bundled, by
+    name or by content; 0 for every other language. Used for the manifest.
+    Files inside skipped or test directories and test files are not counted:
+    they are left out for that reason first.
+    """
+    if language != "JavaScript":
+        return 0
+    root = Path(repo_path)
+    total = 0
+    # Without language, the walk also yields the files dropped by name.
+    for file_path in _iter_source_files(root, LANGUAGE_EXTENSIONS[language]):
+        if _is_vendored_or_minified_js_name(str(file_path.relative_to(root))):
+            total += 1
+            continue
+        try:
+            source = _decode_source(file_path.read_bytes())
+        except OSError:
+            continue
+        if _is_generated_js(source):
+            total += 1
+    return total
+
+
 def extract_from_file(
     file_path: str,
     language: str,
@@ -2120,13 +2182,13 @@ def extract_from_file(
         logger.warning(f"Could not read {file_path}: {e}")
         return [], []
 
-    # ── Minification filter (JS only) ─────────────────────────────────────────
+    # ── Minified and bundled files (JS only) ──────────────────────────────────
     if language == "JavaScript":
         if _is_vendored_or_minified_js_name(stored_path):
             logger.debug(f"Skipping minified/vendor JS: {stored_path}")
             return [], []
-        if _looks_minified_js(source):
-            logger.debug(f"Skipping minified JS: {stored_path}")
+        if _is_generated_js(source):
+            logger.debug(f"Skipping minified/bundled JS: {stored_path}")
             return [], []
 
     try:
@@ -2202,7 +2264,7 @@ def count_repo_contents(
     extract from a repo, without extracting them.
 
     The count is exact, not an estimate. Pass 1 and Pass 2 select the same
-    files (both go through _iter_source_files and apply the same minified-JS
+    files (both go through _iter_source_files and apply the same JS content
     rule) and find the same definitions in each file (both consume
     _find_definitions, the one parse-only walk per language), so with no caps
     the two return the same numbers. Nothing else is done here: no records are
@@ -2230,8 +2292,8 @@ def count_repo_contents(
         try:
             source = _decode_source(file_path.read_bytes())
 
-            # Skip minified JS (same content rule as extract_from_file)
-            if language == "JavaScript" and _looks_minified_js(source):
+            # Skip minified and bundled JS (same content rule as extract_from_file)
+            if language == "JavaScript" and _is_generated_js(source):
                 continue
 
             definitions = _parse_definitions(source, language)

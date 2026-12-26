@@ -455,8 +455,8 @@ with st.expander("Why does a repository show 0 functions/methods or 0 classes?")
     **5. Unsupported or minified files.**
     Only `.py` (Python), `.java` (Java), `.js` and `.jsx` (JavaScript) and the C++ extensions
     `.cpp`, `.cc`, `.cxx`, `.h`, `.hpp`, `.hxx` are processed; TypeScript is not. For JavaScript,
-    `.min.js` files and files with very long lines (webpack bundles) are skipped, so a repo that
-    ships only minified builds may yield 0 records.
+    minified files and bundles (for example webpack output) are skipped, so a repo that ships only
+    built files may yield 0 records. `minified_files_skipped` in `manifest.json` counts them.
 
     **What to do:** SIEVE's Pass 3 automatically redistributes unmet slots to
     other repos with remaining capacity. If you still fall short, try increasing
