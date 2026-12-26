@@ -460,13 +460,13 @@ if st.session_state.summary:
                 "repo", "stars", "contributors", "age_days",
                 "functions", "classes",
                 "test_suite_present", "test_confidence",
-                "linter_present", "formatter_present", "license",
+                "linter_present", "formatter_present", "ai_tool_config_present", "license",
             ]].copy()
             display_df.columns = [
                 "Repo", "Stars", "Contributors", "Age (days)",
                 "Functions/Methods", "Classes",
                 "Has Tests", "Test Confidence",
-                "Has Linter", "Has Formatter", "License",
+                "Has Linter", "Has Formatter", "Has AI Tool Config", "License",
             ]
             # Repos whose contributor list GitHub would not return have no count;
             # a nullable integer column keeps the known counts whole (5, not 5.0).
