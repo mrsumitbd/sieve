@@ -20,6 +20,7 @@ discovery has finished.
 
 import logging
 import math
+import os
 import random
 import shutil
 import subprocess
@@ -96,6 +97,70 @@ def _clone_repo(repo_full_name: str, target_dir: str) -> bool:
         return False
 
 
+def _read_commit_sha(clone_path: str) -> Optional[str]:
+    """The commit that was cloned, or None if it cannot be read."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True, text=True, cwd=clone_path
+        )
+        return result.stdout.strip() if result.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def _read_blob_shas(clone_path: str, commit_sha: str) -> dict[str, str]:
+    """
+    The Git blob hash of every file in a commit, by path relative to the
+    repository root; empty if the commit cannot be listed.
+
+    Read from the commit, not computed from the files on disk: a checkout can
+    change a file (.gitattributes, core.autocrlf), and its hash with it.
+    """
+    try:
+        # -z: paths as raw bytes, without the quoting Git applies to unusual names
+        result = subprocess.run(
+            ["git", "ls-tree", "-r", "-z", commit_sha],
+            capture_output=True, cwd=clone_path
+        )
+        if result.returncode != 0:
+            return {}
+        shas = {}
+        for entry in result.stdout.split(b"\0"):
+            if entry:
+                info, path = entry.split(b"\t", 1)
+                _mode, kind, sha = info.split()
+                if kind == b"blob":
+                    shas[os.path.normpath(os.fsdecode(path))] = sha.decode("ascii")
+        return shas
+    except Exception:
+        return {}
+
+
+def _identify_sources(
+    records: list[Union[FunctionRecord, ClassRecord]],
+    clone_path: str,
+    commit_sha: str,
+) -> None:
+    """Fill commit_sha, commit_swhid and blob_sha on the records of one repository."""
+    blob_shas = _read_blob_shas(clone_path, commit_sha)
+    root = os.path.realpath(clone_path)
+    by_path: dict[str, Optional[str]] = {}
+    for record in records:
+        path = record.file_path
+        if path not in by_path:
+            # Git stores a symbolic link as a blob holding the target's path. The
+            # record's text comes from the target, so that is the file to look up.
+            full = os.path.join(root, path)
+            if os.path.islink(full):
+                by_path[path] = blob_shas.get(os.path.relpath(os.path.realpath(full), root))
+            else:
+                by_path[path] = blob_shas.get(path)
+        record.commit_sha = commit_sha
+        record.commit_swhid = f"swh:1:rev:{commit_sha}"
+        record.blob_sha = by_path[path]
+
+
 def _process_repo(
     repo_meta: RepoMetadata,
     config: SIEVEConfig,
@@ -119,15 +184,7 @@ def _process_repo(
             # Test suite detection — used for metadata only
             test_report = detect_test_suite(clone_path, config.language)
 
-            # Get commit SHA for GitHub permalinks
-            try:
-                sha_result = subprocess.run(
-                    ["git", "rev-parse", "HEAD"],
-                    capture_output=True, text=True, cwd=clone_path
-                )
-                commit_sha = sha_result.stdout.strip() if sha_result.returncode == 0 else None
-            except Exception:
-                commit_sha = None
+            commit_sha = _read_commit_sha(clone_path)
 
             # Extraction with per-repo caps
             funcs, classes = extract_from_repo(
@@ -150,10 +207,8 @@ def _process_repo(
             except Exception:
                 minified_files_skipped = 0
 
-            # Populate commit_sha on all records for GitHub permalinks
             if commit_sha:
-                for r in funcs + classes:
-                    r.commit_sha = commit_sha
+                _identify_sources(funcs + classes, clone_path, commit_sha)
 
             # Parse direct dependencies from manifest files
             from sieve.core.dependencies import parse_dependencies
