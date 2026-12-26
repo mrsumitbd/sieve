@@ -442,7 +442,7 @@ with st.expander("Why does a repository show 0 functions/methods or 0 classes?")
     SIEVE leaves out directories such as `vendor`, `node_modules`, `build`, `dist` and `venv`, the
     test directories `test/`, `tests/`, `__tests__/`, `spec/` and `specs/`, and test files by name:
     names starting with `test_` or `Test`, and names ending in `_test.py`, `Test.java`, `.test.js`,
-    `.spec.js`, `_test.cpp` or `_test.cc`. These rules apply to every language, so a file such as
+    `.spec.js`, `.test.jsx`, `.spec.jsx`, `_test.cpp` or `_test.cc`. These rules apply to every language, so a file such as
     `Testimonials.js` is dropped too. A repo whose source sits mostly in those places may yield 0
     records. The `extraction` block of `manifest.json` lists the skipped directory names and counts
     the files they held. The full rules are under **What Extraction Skips** on the Documentation page.

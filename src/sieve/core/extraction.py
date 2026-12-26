@@ -13,7 +13,7 @@ Reuses the concept from OpenClassGen's extract_skeleton() but:
 import logging
 import os
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator, Optional
@@ -51,6 +51,7 @@ class FunctionRecord:
     ast_num_nodes: Optional[int] = None # Total node count
     ast_node_types: Optional[dict] = None  # Node type → count
     ast: Optional[dict] = None          # Full AST as nested JSON (opt-in)
+    contains_jsx: Optional[bool] = None # JavaScript: whether the source text contains JSX; None for other languages
     commit_sha: Optional[str] = None    # Git commit SHA at extraction time (for GitHub permalink)
     # ── Code metrics (sieve.core.metrics) ────────────────────────────────────
     loc: Optional[int] = None                    # Total lines of code
@@ -105,6 +106,7 @@ class ClassRecord:
     ast_num_nodes: Optional[int] = None # Total node count
     ast_node_types: Optional[dict] = None  # Node type → count
     ast: Optional[dict] = None          # Full AST as nested JSON (opt-in)
+    contains_jsx: Optional[bool] = None # JavaScript: whether the source text contains JSX; None for other languages
     commit_sha: Optional[str] = None    # Git commit SHA at extraction time (for GitHub permalink)
     # ── Code metrics (sieve.core.metrics) ────────────────────────────────────
     loc: Optional[int] = None                    # Total lines of code
@@ -1366,6 +1368,26 @@ def _collect_js_imports(root, source_bytes: bytes) -> list[tuple[str, list[str]]
     return results
 
 
+# A fragment (<>...</>) is a jsx_element in recent grammars, a jsx_fragment in older ones.
+_JSX_NODE_TYPES = frozenset({"jsx_element", "jsx_self_closing_element", "jsx_fragment"})
+
+
+def _jsx_offsets(root, source_bytes: bytes) -> list[int]:
+    """Start offsets of the outermost JSX elements in a file, in ascending order."""
+    # Every JSX element ends in a closing tag or "/>"; most files hold neither.
+    if b"</" not in source_bytes and b"/>" not in source_bytes:
+        return []
+    offsets = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.type in _JSX_NODE_TYPES:
+            offsets.append(node.start_byte)
+        else:
+            stack.extend(reversed(node.children))
+    return offsets
+
+
 def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRecord], list[ClassRecord]]:
     parser, _ = _get_parser("JavaScript")
     source_bytes = source.encode("utf-8")
@@ -1373,6 +1395,12 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
     root = tree.root_node
 
     file_imports = _collect_js_imports(root, source_bytes)
+    jsx_offsets = _jsx_offsets(root, source_bytes)
+
+    def _contains_jsx(node) -> bool:
+        i = bisect_left(jsx_offsets, node.start_byte)
+        return i < len(jsx_offsets) and jsx_offsets[i] < node.end_byte
+
     functions: list[FunctionRecord] = []
     classes: list[ClassRecord] = []
 
@@ -1447,6 +1475,7 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
             is_method=parent_class is not None,
             parent_class=parent_class,
             decorators=[],
+            contains_jsx=_contains_jsx(source_node),
         ))
 
     for d in _find_definitions("JavaScript", root, source_bytes):
@@ -1498,6 +1527,7 @@ def _extract_js(source: str, file_path: str, repo: str) -> tuple[list[FunctionRe
                 end_line=node.end_point[0] + 1,
                 start_byte=node.start_byte,
                 end_byte=node.end_byte,
+                contains_jsx=_contains_jsx(node),
             ))
 
         elif node.type == "arrow_function":
@@ -1976,7 +2006,7 @@ _TEST_FILE_PREFIXES = ("test_", "Test")
 _TEST_FILE_SUFFIXES = (
     "_test.py",
     "Test.java",
-    ".test.js", ".spec.js",
+    ".test.js", ".spec.js", ".test.jsx", ".spec.jsx",
     ".test.ts", ".spec.ts",
     "_test.cpp", "_test.cc",
 )
