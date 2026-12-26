@@ -50,6 +50,7 @@ class RepoMetadata:
     topics: list[str]
     created_at: Optional[str] = None   # ISO format; when the repo was created on GitHub
     age_days: Optional[int] = None     # Whole days from created_at to collected_at
+    pushed_at: Optional[str] = None    # ISO format; last push to any branch, which pushed_since filters on
 
 
 @dataclass
@@ -148,14 +149,20 @@ def build_query(
     start_date: date,
     end_date: date,
     min_stars: int,
+    pushed_since: Optional[date] = None,
 ) -> str:
-    """GitHub search query for the filters. The created range is inclusive on both ends."""
+    """
+    GitHub search query for the filters. The created range is inclusive on both
+    ends, and so is pushed_since (left out of the query when None).
+    """
     start = start_date.strftime("%Y-%m-%d")
     end   = end_date.strftime("%Y-%m-%d")
     lang  = LANGUAGE_QUERY_MAP.get(language, language.lower())
+    pushed = f"pushed:>={pushed_since.strftime('%Y-%m-%d')} " if pushed_since else ""
     return (
         f"language:{lang} "
         f"created:{start}..{end} "
+        f"{pushed}"
         f"stars:>={min_stars} "
         f"fork:false "
         f"archived:false"
@@ -397,6 +404,15 @@ def _search(
         raise
 
 
+def _iso_utc(moment: Optional[datetime]) -> Optional[str]:
+    """ISO text of a time from GitHub; one without a zone is UTC. None stays None."""
+    if moment is None:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.isoformat()
+
+
 def repo_age_days(created_at: datetime, now: datetime) -> int:
     """Whole days from created_at to now; 0 if the local clock is behind GitHub's."""
     return max(0, (now - created_at).days)
@@ -471,6 +487,7 @@ def _to_metadata(
         topics=list(repo.topics),
         created_at=created_at.isoformat() if created_at else None,
         age_days=repo_age_days(created_at, collected_at) if created_at else None,
+        pushed_at=_iso_utc(repo.pushed_at),
     )
 
 
@@ -484,6 +501,7 @@ def discover_repos(
     github_token: Union[str, SecretStr, None] = None,
     report: Optional[DiscoveryReport] = None,
     limiter: Optional[RateLimitWaiter] = None,
+    pushed_since: Optional[date] = None,
 ) -> Iterator[RepoMetadata]:
     """
     Generator that yields RepoMetadata for repos matching all filters.
@@ -529,6 +547,10 @@ def discover_repos(
                           one, i.e. a rate limit ends discovery as described below.
                           Between repositories discovery pauses briefly, but only
                           once the remaining quota is low (see pace_requests).
+        pushed_since:     If set, only include repos last pushed to (on any branch)
+                          on or after this date. With end_date it selects older
+                          repos that are still active. The creation-date windows
+                          above are unaffected: every query carries the filter.
 
     Yields:
         RepoMetadata for each qualifying repo
@@ -561,12 +583,12 @@ def discover_repos(
         if max_repos is not None and max_repos <= GITHUB_SEARCH_RESULT_LIMIT:
             yield from _discover_single_query(
                 g, authenticated, language, start_date, end_date, min_stars,
-                min_contributors, max_repos, github_token, report, limiter,
+                min_contributors, max_repos, github_token, report, limiter, pushed_since,
             )
         else:
             yield from _discover_windows(
                 g, authenticated, language, start_date, end_date, min_stars,
-                min_contributors, max_repos, github_token, report, limiter,
+                min_contributors, max_repos, github_token, report, limiter, pushed_since,
             )
     except Exception:
         report.complete = False
@@ -577,9 +599,9 @@ def discover_repos(
 
 def _discover_single_query(
     g, authenticated, language, start_date, end_date, min_stars,
-    min_contributors, max_repos, github_token, report, limiter,
+    min_contributors, max_repos, github_token, report, limiter, pushed_since,
 ) -> Iterator[RepoMetadata]:
-    query = build_query(language, start_date, end_date, min_stars)
+    query = build_query(language, start_date, end_date, min_stars, pushed_since)
     logger.info(f"GitHub search query: {query}")
     report.slices += 1
 
@@ -609,13 +631,13 @@ def _discover_single_query(
 
 def _discover_windows(
     g, authenticated, language, start_date, end_date, min_stars,
-    min_contributors, max_repos, github_token, report, limiter,
+    min_contributors, max_repos, github_token, report, limiter, pushed_since,
 ) -> Iterator[RepoMetadata]:
     counts: dict[tuple[date, date], int] = {}
 
     def count(lo: date, hi: date) -> int:
         if (lo, hi) not in counts:
-            query = build_query(language, lo, hi, min_stars)
+            query = build_query(language, lo, hi, min_stars, pushed_since)
             entry = _record_query(report, query, "count")
             try:
                 total, incomplete = limiter.call(_search_total, g, query)
@@ -645,7 +667,7 @@ def _discover_windows(
 
     def window_repos() -> Iterator[Repository]:
         for lo, hi, window_total in _split_windows(count, start_date, end_date, report):
-            query = build_query(language, lo, hi, min_stars)
+            query = build_query(language, lo, hi, min_stars, pushed_since)
             logger.info(f"GitHub search query ({window_total} results): {query}")
             report.slices += 1
             yield from _search(g, query, authenticated, limiter, report, window_total)

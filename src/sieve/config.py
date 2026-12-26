@@ -45,6 +45,8 @@ class SIEVEConfig(BaseModel):
             raise ValueError("end_date must be on or after start_date")
         return v
 
+    pushed_since: Optional[date] = Field(default=None, description="Only include repos last pushed to on or after this date. With end_date it selects older repos that are still active. None (default) = no push-date filter. Says nothing about when the code in the repo was written")
+
     # --- Repo quality filters ---
     min_stars: int = Field(default=10, ge=0, description="Minimum number of GitHub stars")
     min_contributors: int = Field(default=1, ge=1, description="Minimum number of unique contributors")

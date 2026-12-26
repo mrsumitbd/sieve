@@ -229,6 +229,7 @@ def _process_repo(
                 "contributors": repo_meta.contributors,
                 "created_at": repo_meta.created_at,
                 "age_days": repo_meta.age_days,
+                "pushed_at": repo_meta.pushed_at,
                 "last_commit_date": repo_meta.last_commit_date,
                 "default_branch": repo_meta.default_branch,
                 "license_spdx": repo_meta.license_spdx,
@@ -442,6 +443,7 @@ def run_pipeline(
             github_token=config.github_token,
             report=discovery_report,
             limiter=limiter,
+            pushed_since=config.pushed_since,
         ):
             all_discovered.append(repo_meta)
             now = _time.time()
