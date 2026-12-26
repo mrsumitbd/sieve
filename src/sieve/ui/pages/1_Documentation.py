@@ -557,11 +557,40 @@ match.
 | `complete` | `true` when every matching repository was reachable: no single day exceeded 1,000 results, GitHub did not flag a count as incomplete, no repository was excluded, and no error or rate limit stopped discovery. A **Max Repos** cap does not make a run incomplete. |
 | `total_matching` | Repositories GitHub reports for the filters. For a single-query run (Max Repos 1,000 or less) GitHub is not asked for a total, and this is the number of search results scanned. |
 | `slices` | Number of search queries (windows) run. |
+| `queries` | Every repository search sent to GitHub, in order, with the exact search string; see below. |
 | `truncated_windows` | Single days that held more than 1,000 repositories, each as `{start, end, total_count}`. Only the 1,000 most-starred of each were collected. |
 | `incomplete_results` | `true` if GitHub flagged a result count as incomplete (its search timed out, so results may be missing). |
 | `excluded` | Repositories dropped because their contributors could not be fetched, each as `{repo, reason}`. |
 | `contributors_unknown` | Repositories kept although GitHub would not list their contributors. |
 | `rate_limit_waits` | `{count, seconds}`: how often the run waited out a rate limit and for how long. Zero unless **Wait for rate limit** is on. |
+
+**Repeating the search.** Each entry of `queries` looks like this:
+
+```json
+{
+  "query": "language:python created:2024-01-01..2024-12-31 stars:>=10 fork:false archived:false",
+  "purpose": "search",
+  "sort": "stars",
+  "order": "desc",
+  "total_count": 812,
+  "sent_at": "2026-12-20T14:03:11.482913+00:00"
+}
+```
+
+- `purpose` is `search` for a query whose results SIEVE read as candidate repositories, and `count` for
+  one that only asked how many repositories match, to choose the date windows. To repeat the search, send
+  the `search` entries; a run that matched nothing has only a `count` entry.
+- `sort` and `order` are the order in which the results were read (`null` for a count).
+- `total_count` is the number of matches GitHub reported. It is `null` when SIEVE did not ask for it
+  (Max Repos 1,000 or less) or the request failed.
+- `sent_at` is the UTC time the query was first sent. Retries and further result pages are not listed
+  again.
+
+With the GitHub CLI, one entry can be repeated with
+`gh api -X GET search/repositories -f q='<query>' -f sort=stars -f order=desc -f per_page=100 --paginate`.
+GitHub answers with today's data, so stars, new repositories and deleted ones can change the result. The
+contributor filter and the engineered-project filter are not part of the query: SIEVE applies them to the
+results.
 
 If a rate limit stops discovery after some repositories were found, the run continues with those,
 `complete` is set to `false`, and the run summary reports `rate_limited` (the CLI prints a warning
@@ -1324,8 +1353,10 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `extraction_minified_files_skipped` | int | no | JavaScript files skipped as minified or bundled; 0 for other languages |
 | `quality` | object | only present when **Engineered Projects Only** ran | `pull_request_count`, `issue_count`, `release_count`, `loc`, `comment_lines`, `code_ratio` and `passes_engineered_filter`. `loc`, `comment_lines` and `code_ratio` are 0 in the pipeline and `passes_engineered_filter` is always `true`, because only repositories that passed are processed |
 
-**`discovery`** (fields explained under **Repository Discovery**; none is `null`):
-`complete` (bool), `total_matching` (int), `slices` (int), `truncated_windows` (list of
+**`discovery`** (fields explained under **Repository Discovery**; none is `null`, but `sort`, `order` and
+`total_count` inside `queries` can be):
+`complete` (bool), `total_matching` (int), `slices` (int), `queries` (list of
+`{query, purpose, sort, order, total_count, sent_at}`), `truncated_windows` (list of
 `{start, end, total_count}`), `incomplete_results` (bool), `excluded` (list of `{repo, reason}`),
 `contributors_unknown` (list[str]) and `rate_limit_waits` (`{count: int, seconds: number}`).
 

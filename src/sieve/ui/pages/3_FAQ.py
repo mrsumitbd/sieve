@@ -478,7 +478,8 @@ with st.expander("Are the results a fixed snapshot of GitHub?"):
     No. SIEVE searches GitHub when the run happens and clones each repository's default branch HEAD
     at that moment, so a rerun on another day can give a different corpus. The manifest records
     `generated_at`, a `collected_at` timestamp and the star count per repository, and each record
-    carries the `commit_sha` that was cloned, but it does not pin a snapshot you could re-fetch.
+    carries the `commit_sha` that was cloned. `discovery.queries` lists the exact search strings sent to
+    GitHub, so you can repeat the search. The manifest does not pin a snapshot you could re-fetch.
     Also, the creation-date filter uses the repository's GitHub creation date: a repository with
     imported history can contain commits older than that date. See **Known Limitations** on the
     Documentation page.
