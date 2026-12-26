@@ -881,13 +881,21 @@ every field of the function record (`FunctionRecord`) and the class record (`Cla
   are methods and are included.
 - **Class records** cover classes. The methods of a class also appear as their own function records.
 - `agent_score`, `agent_score_truncated`, `agent_score_reasons` and `agent_score_deep_model` are `null` unless **Annotate Agent Score** is on and the record was
-  scored. `ast` is `null` unless **Export Full AST** is on. `commit_sha` is filled by the pipeline.
+  scored. `ast` is `null` unless **Export Full AST** is on. `commit_sha`, `commit_swhid` and
+  `blob_sha` are filled by the pipeline.
 - `start_byte` and `end_byte` delimit exactly the text `source_code` is taken from, before its indentation is
   normalized: in Python, `open(path, "rb").read()[start_byte:end_byte]`. They count bytes of the file on disk,
   not characters. The span includes Python decorators and the `const name =` of a JavaScript arrow function,
   while `start_line` is the line of the `def`, `class` or arrow function itself. They refer to the file as git
   checks it out; if a repository's `.gitattributes` converts line endings on checkout, the file stored at
   `commit_sha` can have different offsets.
+- `commit_swhid` and `blob_sha` identify the source independently of GitHub, so a record can still be traced if
+  its repository is renamed or deleted. `commit_swhid` is the [Software Heritage ID](https://www.swhid.org/) of the
+  cloned commit. `blob_sha` is the hash Git stores for the source file at `commit_sha`: the same file content has
+  the same hash in every repository, and `swh:1:cnt:<blob_sha>` is the Software Heritage ID of the file. Look an ID
+  up at `https://archive.softwareheritage.org/<ID>`. It is found only if Software Heritage has archived that commit
+  or file, which SIEVE does not check. The hash is of the file as stored in Git, so it can differ from a hash of the
+  file on disk when git converts line endings on checkout.
 - The AST fields and the 22 metrics are computed on the record's `source_code`, parsed as a standalone
   snippet. If that parse fails they are `null`.
 - In Parquet, list fields (such as `parameters`) are stored as JSON strings. See **Output Files and Export**.
@@ -926,6 +934,8 @@ with tab_func:
     | `ast` | dict \\| null | Full parse tree as nested JSON, only with Export Full AST (see **AST Representation**); otherwise `null` |
     | `contains_jsx` | bool \\| null | JavaScript: `true` if `source_code` contains JSX markup, from `.js` and `.jsx` files alike. `null` for the other languages |
     | `commit_sha` | str \\| null | Commit that was cloned (`git rev-parse HEAD`), for building a GitHub permalink with `file_path` and `start_line`. `null` if it could not be read |
+    | `commit_swhid` | str \\| null | Software Heritage ID of that commit, `swh:1:rev:<commit_sha>` (see the notes above). `null` if `commit_sha` is |
+    | `blob_sha` | str \\| null | Git blob hash of the source file as stored at `commit_sha`; for a symbolic link, of the file it points to. `null` if it could not be read |
     | `loc` | int \\| null | Total lines of the snippet |
     | `sloc` | int \\| null | Non-blank lines that contain no comment (a line of code with a trailing comment is counted in `comments` instead) |
     | `lloc` | int \\| null | Logical lines: number of statement nodes |
@@ -981,6 +991,8 @@ with tab_class:
     | `ast` | dict \\| null | Full parse tree as nested JSON, only with Export Full AST (see **AST Representation**); otherwise `null` |
     | `contains_jsx` | bool \\| null | JavaScript: `true` if `source_code` contains JSX markup, from `.js` and `.jsx` files alike. `null` for the other languages |
     | `commit_sha` | str \\| null | Commit that was cloned (`git rev-parse HEAD`), for building a GitHub permalink with `file_path` and `start_line`. `null` if it could not be read |
+    | `commit_swhid` | str \\| null | Software Heritage ID of that commit, `swh:1:rev:<commit_sha>` (see the notes above). `null` if `commit_sha` is |
+    | `blob_sha` | str \\| null | Git blob hash of the source file as stored at `commit_sha`; for a symbolic link, of the file it points to. `null` if it could not be read |
     | `loc` | int \\| null | Total lines of the snippet |
     | `sloc` | int \\| null | Non-blank lines that contain no comment (a line of code with a trailing comment is counted in `comments` instead) |
     | `lloc` | int \\| null | Logical lines: number of statement nodes |
@@ -1215,7 +1227,8 @@ node type or the full tree, use JSONL.
 a **Download All (ZIP)** button. The ZIP is named `sieve_corpus.zip` and contains every one of those files,
 including `manifest.json`, at the top level without folders.
 
-Each record's `commit_sha` is the commit that was cloned (`null` if it could not be read).
+Each record's `commit_sha` is the commit that was cloned (`null` if it could not be read), and `commit_swhid`
+and `blob_sha` identify that commit and the source file outside GitHub.
 
 **Loading the data in Python:**
 ```python
@@ -1752,8 +1765,8 @@ Without caps there is no Pass 1 and no allocation: every record is extracted in 
   run continues. During Pass 1 and Pass 3 such a repository is skipped silently.
 - *A file.* A file that cannot be read, that hits the recursion limit, or that raises while its records
   are built is logged as a warning and skipped. It is not counted in the summary or the manifest.
-- *Small parts of a repository.* A failure to read the commit gives `commit_sha` of `null`; a manifest that
-  cannot be parsed gives no dependencies for that file.
+- *Small parts of a repository.* A failure to read the commit gives `null` for `commit_sha`,
+  `commit_swhid` and `blob_sha`; a manifest that cannot be parsed gives no dependencies for that file.
 - *GitHub limits and errors.* A rate limit that stops discovery or the engineered filter after some
   repositories were found lets the run continue with those and sets `rate_limited`; with none found it
   ends with an error. A repository whose contributors cannot be fetched is skipped and recorded in

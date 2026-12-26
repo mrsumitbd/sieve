@@ -20,14 +20,14 @@ FUNCTION_COLUMNS = {
     "return_annotation", "docstring", "source_code", "signature",
     "used_imports", "start_line", "end_line", "start_byte", "end_byte", "is_method",
     "parent_class", "decorators", "agent_score", "agent_score_truncated",
-    "agent_score_reasons", "agent_score_deep_model", "contains_jsx",
+    "agent_score_reasons", "agent_score_deep_model", "contains_jsx", "commit_swhid", "blob_sha",
 }
 CLASS_COLUMNS = {
     "repo", "file_path", "language", "class_name", "parent_classes",
     "method_names", "method_count", "has_constructor", "docstring",
     "source_code", "skeleton", "decorators", "used_imports",
     "start_line", "end_line", "start_byte", "end_byte", "agent_score", "agent_score_truncated",
-    "agent_score_reasons", "agent_score_deep_model", "contains_jsx",
+    "agent_score_reasons", "agent_score_deep_model", "contains_jsx", "commit_swhid", "blob_sha",
 }
 
 _SAMPLE_CODE = """

@@ -289,6 +289,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "is_method": false,
   "parent_class": null,
   "commit_sha": "a1b2c3d4...",
+  "commit_swhid": "swh:1:rev:a1b2c3d4...",
+  "blob_sha": "e5f6a7b8...",
   "agent_score": 0.12,
   "agent_score_truncated": false,
   "ast_depth": 8,
@@ -324,6 +326,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
   "start_byte": 214,
   "end_byte": 1530,
   "commit_sha": "a1b2c3d4...",
+  "commit_swhid": "swh:1:rev:a1b2c3d4...",
+  "blob_sha": "e5f6a7b8...",
   "agent_score": 0.31,
   "agent_score_truncated": false,
   "cyclomatic_complexity": 5,
@@ -334,6 +338,8 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
 `start_byte` and `end_byte` give the exact place of a record in its source file: `file_bytes[start_byte:end_byte]` is the text `source_code` was taken from, before its indentation was normalized. They are 0-based byte offsets (not characters) into the file on disk, and the end is exclusive.
 
 `contains_jsx` is `true` or `false` on JavaScript records and `null` for the other languages. JSX is common in plain `.js` files too, so use this field, not the file extension, to keep or drop it.
+
+`commit_swhid` is the [Software Heritage ID](https://www.swhid.org/) of the commit the record was read from, and `blob_sha` is the Git hash of its source file at that commit. The same file has the same `blob_sha` in every repository, and `swh:1:cnt:<blob_sha>` is its own Software Heritage ID. An ID can be looked up at `https://archive.softwareheritage.org/<ID>`, but only finds something if Software Heritage has archived the repository; SIEVE does not check that.
 
 ### Manifest (`manifest.json`)
 

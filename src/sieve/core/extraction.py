@@ -53,6 +53,8 @@ class FunctionRecord:
     ast: Optional[dict] = None          # Full AST as nested JSON (opt-in)
     contains_jsx: Optional[bool] = None # JavaScript: whether the source text contains JSX; None for other languages
     commit_sha: Optional[str] = None    # Git commit SHA at extraction time (for GitHub permalink)
+    commit_swhid: Optional[str] = None  # Software Heritage ID of that commit: swh:1:rev:<commit_sha>
+    blob_sha: Optional[str] = None      # Git blob hash of the source file as stored at commit_sha
     # ── Code metrics (sieve.core.metrics) ────────────────────────────────────
     loc: Optional[int] = None                    # Total lines of code
     sloc: Optional[int] = None                   # Source lines of code (non-blank, non-comment)
@@ -108,6 +110,8 @@ class ClassRecord:
     ast: Optional[dict] = None          # Full AST as nested JSON (opt-in)
     contains_jsx: Optional[bool] = None # JavaScript: whether the source text contains JSX; None for other languages
     commit_sha: Optional[str] = None    # Git commit SHA at extraction time (for GitHub permalink)
+    commit_swhid: Optional[str] = None  # Software Heritage ID of that commit: swh:1:rev:<commit_sha>
+    blob_sha: Optional[str] = None      # Git blob hash of the source file as stored at commit_sha
     # ── Code metrics (sieve.core.metrics) ────────────────────────────────────
     loc: Optional[int] = None                    # Total lines of code
     sloc: Optional[int] = None                   # Source lines of code (non-blank, non-comment)
