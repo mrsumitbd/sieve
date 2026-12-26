@@ -69,6 +69,17 @@ class DiscoveryReport:
                         GitHub for a total; there this is the number of search
                         results scanned.
     slices:             Search queries (windows) run.
+    queries:            Every repository search sent to GitHub, in order. Each
+                        entry is {"query", "purpose", "sort", "order",
+                        "total_count", "sent_at"}. "query" is the exact search
+                        string. "purpose" is "search" for a query whose results
+                        were read as candidate repositories, or "count" for one
+                        that only asked how many match (to choose the windows);
+                        a count is not sorted. "total_count" is GitHub's count
+                        for the query, None when it is not known (single-query
+                        runs, failed requests). "sent_at" is when the request
+                        was first sent (UTC); retries and further result pages
+                        are not listed again.
     truncated_windows:  Single-day windows with more than 1000 results, which
                         GitHub cannot return in full and discovery cannot
                         split further. Each entry is
@@ -94,6 +105,7 @@ class DiscoveryReport:
     complete: bool = True
     total_matching: int = 0
     slices: int = 0
+    queries: list = field(default_factory=list)
     truncated_windows: list = field(default_factory=list)
     incomplete_results: bool = False
     excluded: list = field(default_factory=list)
@@ -109,6 +121,10 @@ LANGUAGE_QUERY_MAP = {
     "Java": "java",
     "JavaScript": "javascript",
 }
+
+# Order in which search results are read.
+SEARCH_SORT = "stars"
+SEARCH_ORDER = "desc"
 
 # GitHub search returns at most this many results per query, however many match.
 GITHUB_SEARCH_RESULT_LIMIT = 1000
@@ -336,17 +352,45 @@ def _split_windows(
     yield from _split_windows(count, mid + timedelta(days=1), end, report)
 
 
+def _record_query(
+    report: DiscoveryReport,
+    query: str,
+    purpose: str,
+    sort: Optional[str] = None,
+    order: Optional[str] = None,
+    total_count: Optional[int] = None,
+) -> dict:
+    """Append a search about to be sent to report.queries and return its entry."""
+    entry = {
+        "query": query,
+        "purpose": purpose,
+        "sort": sort,
+        "order": order,
+        "total_count": total_count,
+        "sent_at": datetime.now(timezone.utc).isoformat(),
+    }
+    report.queries.append(entry)
+    return entry
+
+
 def _search(
-    g: Github, query: str, authenticated: bool, limiter: RateLimitWaiter
+    g: Github,
+    query: str,
+    authenticated: bool,
+    limiter: RateLimitWaiter,
+    report: DiscoveryReport,
+    total_count: Optional[int] = None,
 ) -> Iterator[Repository]:
     """
-    Iterate a search sorted by stars. A rate limit on any page is waited out
-    when the limiter is enabled; otherwise (or if it will not clear) it becomes
-    GitHubQuotaError.
+    Iterate a search sorted by stars, and record it in report.queries (with
+    total_count, if the caller knows it). A rate limit on any page is waited
+    out when the limiter is enabled; otherwise (or if it will not clear) it
+    becomes GitHubQuotaError.
     """
+    _record_query(report, query, "search", SEARCH_SORT, SEARCH_ORDER, total_count)
     try:
         yield from limiter.iterate(
-            lambda: g.search_repositories(query=query, sort="stars", order="desc")
+            lambda: g.search_repositories(query=query, sort=SEARCH_SORT, order=SEARCH_ORDER)
         )
     except GithubException as e:
         _raise_if_rate_limited(e, authenticated)
@@ -540,7 +584,7 @@ def _discover_single_query(
     report.slices += 1
 
     yielded = scanned = 0
-    for repo in _search(g, query, authenticated, limiter):
+    for repo in _search(g, query, authenticated, limiter, report):
         scanned += 1
         metadata = _to_metadata(repo, language, min_contributors, github_token, report, limiter)
         if metadata is not None:
@@ -572,11 +616,13 @@ def _discover_windows(
     def count(lo: date, hi: date) -> int:
         if (lo, hi) not in counts:
             query = build_query(language, lo, hi, min_stars)
+            entry = _record_query(report, query, "count")
             try:
                 total, incomplete = limiter.call(_search_total, g, query)
             except GithubException as e:
                 _raise_if_rate_limited(e, authenticated)
                 raise
+            entry["total_count"] = total
             if incomplete:
                 logger.warning(
                     f"GitHub flagged the result count for {lo}..{hi} as incomplete "
@@ -602,7 +648,7 @@ def _discover_windows(
             query = build_query(language, lo, hi, min_stars)
             logger.info(f"GitHub search query ({window_total} results): {query}")
             report.slices += 1
-            yield from _search(g, query, authenticated, limiter)
+            yield from _search(g, query, authenticated, limiter, report, window_total)
 
     if max_repos is None:
         repos: Iterator[Repository] = window_repos()

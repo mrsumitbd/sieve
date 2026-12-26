@@ -510,6 +510,7 @@ class TestPipelineManifest:
             "complete": True,
             "total_matching": 2_500,
             "slices": discovery["slices"],
+            "queries": discovery["queries"],
             "truncated_windows": [],
             "incomplete_results": False,
             "excluded": [],
