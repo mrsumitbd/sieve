@@ -51,6 +51,7 @@ from sieve.core.github_limits import (
 from sieve.core.detection import detect_test_suite
 from sieve.core.extraction import (
     EXTRACTION_SKIP_DIRS, extract_from_repo, count_repo_contents, count_skipped_files,
+    count_minified_files,
     FunctionRecord, ClassRecord,
 )
 from sieve.core.deduplication import deduplicate
@@ -144,6 +145,11 @@ def _process_repo(
             except Exception:
                 files_skipped = 0
 
+            try:
+                minified_files_skipped = count_minified_files(clone_path, config.language)
+            except Exception:
+                minified_files_skipped = 0
+
             # Populate commit_sha on all records for GitHub permalinks
             if commit_sha:
                 for r in funcs + classes:
@@ -172,6 +178,8 @@ def _process_repo(
                 "dependencies": dependencies,
                 # Source files passed over because they sit in vendored/generated/virtualenv dirs
                 "extraction_files_skipped": files_skipped,
+                # JavaScript files passed over because they are minified or bundled
+                "extraction_minified_files_skipped": minified_files_skipped,
             }
 
             if quality_metrics:
@@ -773,6 +781,9 @@ def run_pipeline(
         extraction={
             "skip_dirs": sorted(EXTRACTION_SKIP_DIRS),
             "files_skipped": sum(m.get("extraction_files_skipped", 0) for m in repo_metadata_list),
+            "minified_files_skipped": sum(
+                m.get("extraction_minified_files_skipped", 0) for m in repo_metadata_list
+            ),
         },
     )
 

@@ -765,9 +765,18 @@ So `test_utils.py`, `TestApp.py`, `Testimonials.js`, `TestX.cpp`, `UserTest.java
 skipped, while `test.py`, `testing.py`, `conftest.py`, `FooTests.java`, `FooIT.java`, `Foo.test.jsx`,
 `foo_test.h` and `foo_test.cxx` are not. This is a name rule, not a detector of test code.
 
-**JavaScript only.** Files ending in `.min.js` and any path containing `node_modules` are skipped by
-name. A file is also skipped as minified or bundled when any line is longer than 1,000 characters
-or the average line is longer than 300 characters.
+**Minified and bundled files (JavaScript only).** A file is skipped when any of these holds:
+
+- its name ends in `.min.js` or `.bundle.js`, or its path contains `node_modules`
+- any line is longer than 1,000 characters, or the average line is longer than 300 characters
+- it contains the code that webpack, Browserify, Parcel, esbuild or Rolldown writes into a bundle,
+  such as webpack's module loader; this finds bundles that were not minified
+
+These signs do not catch everything: an unminified Rollup bundle, an esbuild or
+Rolldown bundle with no CommonJS module in it, and an unminified library copied into the repository
+(`lib/jquery.js`) carry no such mark and are extracted. The line-length rule also drops the occasional
+hand-written file that holds one very long string. It is not applied to Python, Java or C++, where a very
+long line is usually data inside ordinary code.
 
 **Order and counts.** Files are visited in a deterministic order: the files of a directory sorted by
 name, then its subdirectories sorted by name, depth first. Pass 1 (counting) and Pass 2 (extraction) select
@@ -777,9 +786,10 @@ extracted.
 
 **What the manifest records.** The `extraction` block of `manifest.json` holds `skip_dirs` (the
 sorted list of skipped directory names above) and `files_skipped` (how many source files of the
-selected language sat inside those directories across all processed repositories). Each repository
-entry has its own `extraction_files_skipped`. Files skipped as tests or as minified JavaScript are not counted
-there.
+selected language sat inside those directories across all processed repositories).
+`minified_files_skipped` counts the JavaScript files outside them that were skipped as minified or bundled
+(always 0 for the other languages). Each repository entry has its own `extraction_files_skipped` and
+`extraction_minified_files_skipped`. Files skipped as tests are not counted.
 """)
 
 st.divider()
@@ -1290,6 +1300,7 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `test_suite` | object | no | Result of the test-suite heuristic: `test_suite_present` (bool), `confidence` (`high`, `medium`, `low` or `none`), `has_test_directory`, `has_test_files`, `has_test_config`, `has_ci_test_invocation` (bool each), `test_file_count` (int), `test_directories_found` and `test_config_files_found` (lists of str). See **How Test Suite Detection Works** |
 | `dependencies` | list[object] | no | Direct dependencies, each `{name: str, version: str or null, kind: str}`; see **Dependency Graph** |
 | `extraction_files_skipped` | int | no | Source files of the language inside skipped directories |
+| `extraction_minified_files_skipped` | int | no | JavaScript files skipped as minified or bundled; 0 for other languages |
 | `quality` | object | only present when **Engineered Projects Only** ran | `pull_request_count`, `issue_count`, `release_count`, `loc`, `comment_lines`, `code_ratio` and `passes_engineered_filter`. `loc`, `comment_lines` and `code_ratio` are 0 in the pipeline and `passes_engineered_filter` is always `true`, because only repositories that passed are processed |
 
 **`discovery`** (fields explained under **Repository Discovery**; none is `null`):
@@ -1297,8 +1308,8 @@ present with a value of the stated type (a list or count can be empty or 0).
 `{start, end, total_count}`), `incomplete_results` (bool), `excluded` (list of `{repo, reason}`),
 `contributors_unknown` (list[str]) and `rate_limit_waits` (`{count: int, seconds: number}`).
 
-**`extraction`**: `skip_dirs` (list[str], sorted) and `files_skipped` (int, summed over all processed
-repositories).
+**`extraction`**: `skip_dirs` (list[str], sorted), `files_skipped` (int) and `minified_files_skipped`
+(int), both summed over all processed repositories.
 
 Repositories that fail to clone or process are not listed in `repos`. They appear in the run summary that
 the CLI and web UI show (`failed_repos`), and repositories dropped during discovery are in

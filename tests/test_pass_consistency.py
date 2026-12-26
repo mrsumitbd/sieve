@@ -118,11 +118,13 @@ FIXTURES = {
             "spec/helpers.js", "specs/helpers.js", "src/__tests__/view.js",
         ],
         "drop_skip_dirs": ["node_modules/dep/index.js", "vendor/lib.js", "dist/bundle.js", "build/b.js"],
-        # Dropped by Pass 2's extract_from_file on the *name*: .min.js and any
-        # path containing "node_modules" (even as part of a longer name).
-        "drop_vendor_names": ["lib/jquery.min.js", "src/node_modules_shim.js"],
+        # Dropped on the *name*: .min.js, .bundle.js and any path containing
+        # "node_modules" (even as part of a longer name).
+        "drop_vendor_names": ["lib/jquery.min.js", "lib/app.bundle.js", "src/node_modules_shim.js"],
         # Dropped by both passes on the *content* (a line over 1000 characters).
         "drop_minified_content": ["src/bundle_legacy.js"],
+        # Dropped by both passes on the *content* (webpack's module loader).
+        "drop_bundled_content": ["public/main.js"],
         # Not an extension SIEVE parses: counted by neither pass.
         "drop_other_extensions": ["src/types.ts", "src/app.test.ts", "src/app.spec.ts"],
     },
@@ -156,6 +158,8 @@ def build_repo(root: Path, language: str) -> tuple[int, int]:
         for rel in files:
             if group == "drop_minified_content":
                 text = "const f_bundle = () => 1;\n/*" + "x" * 1200 + "*/\n"
+            elif group == "drop_bundled_content":
+                text = "function __webpack_require__(id) { return id; }\nconst f_main = () => 1;\n"
             elif group == "drop_other_extensions":
                 text = "export const f = (x: number): number => x;\n"
             else:
@@ -262,9 +266,10 @@ class TestPass1MatchesPass2:
         funcs, classes = extract(root, language)
         assert {r.file_path for r in funcs + classes} <= walked
         # The walker yields the keep files, plus files that only the content
-        # rule (minified JS) rejects afterwards, in both passes.
+        # rules (minified and bundled JS) reject afterwards, in both passes.
         spec = FIXTURES[language]
-        assert walked == set(spec["keep"]) | set(spec.get("drop_minified_content", []))
+        assert walked == (set(spec["keep"]) | set(spec.get("drop_minified_content", []))
+                          | set(spec.get("drop_bundled_content", [])))
 
     def test_count_skipped_files_is_not_changed_by_test_name_filtering(self, repo):
         """The skip-list count lists skipped trees by extension only; test names never enter into it."""

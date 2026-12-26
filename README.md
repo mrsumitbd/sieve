@@ -339,7 +339,7 @@ A JSON file capturing the config (never any token), per-repo metadata and summar
 
 - `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_agent_scored`, `total_agent_score_truncated`).
 - `discovery`: whether the repository search covered everything that matched, the windows it used, single days that held more than 1,000 repositories, repositories dropped because their contributors could not be fetched, and how long the run waited on rate limits.
-- `extraction`: the directory names extraction skips and how many source files that skipped.
+- `extraction`: the directory names extraction skips, how many source files that skipped, and how many JavaScript files were skipped as minified or bundled.
 
 `agent_score_truncated` is `true` for a record whose score reflects only its first 512 tokens, and `null` when the record was not scored.
 
@@ -392,6 +392,7 @@ The full list is on the Documentation page. In short:
 - **Creation date is not code age.** The date filter uses the repository's GitHub creation date. A repository with imported history can contain commits that predate it.
 - **No snapshot date.** Results depend on when the run happens, and the default branch HEAD at that moment is what is cloned. The manifest records `generated_at`, a `collected_at` timestamp per repository and the cloned `commit_sha` on each record, not a fixed snapshot.
 - **Skipped directories.** `vendor`, `vendored`, `third_party`, `third-party`, `site-packages`, `node_modules`, `dist`, `build`, `venv`, `.venv`, `.tox` and `.eggs` are skipped, at any depth. `external` and `env` are not skipped.
+- **Minified and bundled JavaScript.** Files named `*.min.js` or `*.bundle.js`, files with very long lines, and files with the module code of webpack, Browserify, Parcel, esbuild or Rolldown are skipped. Unminified Rollup bundles and unminified libraries copied into a repository are not recognised.
 - **Test-file rules are not language-specific.** A file name that starts with `Test` is dropped in every language (so `Testimonials.js` too), and `test/`, `tests/`, `__tests__/`, `spec/` and `specs/` directories are skipped. `*Tests.java`, `*IT.java`, `*.test.jsx` and `foo_test.h` are not treated as tests.
 - **A narrow Pass 1 / Pass 2 gap.** Pass 1 counts exactly what Pass 2 extracts, except that a file which parses but fails while its records are built is counted in Pass 1 and dropped in Pass 2.
 - **The agent score is an estimate.** It is a probability, not evidence of authorship; it assumes a 50/50 mix of human and agent code, and its accuracy on future agents is unknown.

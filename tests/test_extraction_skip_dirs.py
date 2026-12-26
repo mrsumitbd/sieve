@@ -464,7 +464,8 @@ class TestManifestExtractionBlock:
         block = manifest["extraction"]
         assert block["skip_dirs"] == sorted(SKIPPED)
         assert block["files_skipped"] == 4
-        assert set(block) == {"skip_dirs", "files_skipped"}
+        assert set(block) == {"skip_dirs", "files_skipped", "minified_files_skipped"}
+        assert block["minified_files_skipped"] == 0                 # a JavaScript-only rule
         assert manifest["summary"]["total_functions"] == 4          # app, lib, ext, only
 
     def test_a_clean_run_records_zero(self, tmp_path):
