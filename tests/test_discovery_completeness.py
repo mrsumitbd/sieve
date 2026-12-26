@@ -44,6 +44,7 @@ class FakeRepo:
         self.stargazers_count = stars
         self.created = created
         self.default_branch = "main"
+        self.created_at = None
         self.pushed_at = None
         self.license = None
         self.topics = ["from-search-payload"]

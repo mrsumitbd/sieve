@@ -72,10 +72,10 @@ st.markdown("""
 **What you can do.** Build a corpus of functions, classes or both for one language, bounded by repository
 creation date, stars, contributors and, optionally, the engineered-project filter. Compare records on the
 22 structural metrics, the AST summary features and, if enabled, `agent_score`. Read each repository's
-license, topics, test-suite signal and declared dependencies from `manifest.json`. The manifest also
-stores the configuration, the SIEVE version and the time each repository was collected, and every record
-carries the commit that was cloned, so a run can be described and repeated. A repeat is not guaranteed to
-give the same corpus (see **Known Limitations**).
+license, topics, age, test-suite signal, linter and formatter configuration, and declared dependencies from
+`manifest.json`. The manifest also stores the configuration, the SIEVE version and the time each repository
+was collected, and every record carries the commit that was cloned, so a run can be described and repeated.
+A repeat is not guaranteed to give the same corpus (see **Known Limitations**).
 
 **Caveat.** A creation-date filter bounds the age of the *repository*, not of the code in it. A repository
 created after a model's training cutoff can contain code copied from older sources, so the filter does not
@@ -1309,6 +1309,8 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `url` | str | no | The repository's GitHub page |
 | `stars` | int | no | Star count when discovered |
 | `contributors` | int | **yes** | Exact contributor count without bots; `null` when GitHub would not list them (too many) |
+| `created_at` | str | **yes** | ISO 8601 time the repository was created on GitHub; `null` if GitHub did not report it |
+| `age_days` | int | **yes** | Repository age: whole days from `created_at` to `collected_at`; `null` if `created_at` is. This is the age of the repository on GitHub, not of its code: a project moved to GitHub with its history is older |
 | `last_commit_date` | str | no | ISO 8601 time of the latest commit. If that lookup fails it falls back to the repository's last push time, and to the text `unknown` if there is none |
 | `default_branch` | str | no | The branch that was cloned |
 | `license_spdx` | str | **yes** | SPDX identifier of the license; `null` if GitHub reports none (GitHub may also report `NOASSERTION`) |
@@ -1316,6 +1318,7 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `collected_at` | str | no | UTC time the metadata was collected, ISO 8601 |
 | `topics` | list[str] | no | GitHub topics (may be empty) |
 | `test_suite` | object | no | Result of the test-suite heuristic: `test_suite_present` (bool), `confidence` (`high`, `medium`, `low` or `none`), `has_test_directory`, `has_test_files`, `has_test_config`, `has_ci_test_invocation` (bool each), `test_file_count` (int), `test_directories_found` and `test_config_files_found` (lists of str). See **How Test Suite Detection Works** |
+| `style_tools` | object | no | Linters and formatters the repository is configured to use: `linter_present`, `formatter_present` (bool each), `linters`, `formatters` (sorted lists of tool names) and `config_files` (sorted list of the paths that configure them). See **How Linter and Formatter Detection Works** |
 | `dependencies` | list[object] | no | Direct dependencies, each `{name: str, version: str or null, kind: str}`; see **Dependency Graph** |
 | `extraction_files_skipped` | int | no | Source files of the language inside skipped directories |
 | `extraction_minified_files_skipped` | int | no | JavaScript files skipped as minified or bundled; 0 for other languages |
@@ -1700,6 +1703,37 @@ used by the **Engineered Projects** filter.
 
 st.divider()
 
+# ─── How Linter and Formatter Detection Works ─────────────────────────────────
+
+st.header("How Linter and Formatter Detection Works")
+st.markdown("""
+SIEVE records which linters and formatters each repository is configured to use for the selected language
+(the `style_tools` field of the repository metadata). It reads configuration files only and runs nothing. A
+tool counts when the repository has one of the tool's own configuration files, a section for it in a shared
+file, or a hook for it in `.pre-commit-config.yaml`.
+
+| Language | Linters | Formatters | Shared files that are read |
+|---|---|---|---|
+| **Python** | ruff, flake8, pylint, pycodestyle, pydocstyle | black, ruff, isort, yapf, autopep8 | `pyproject.toml`, `setup.cfg`, `tox.ini` |
+| **JavaScript** | eslint, biome, oxlint, jshint, jscs, standard, xo | prettier, biome, oxfmt, dprint | `package.json` |
+| **Java** | checkstyle, pmd, spotbugs | spotless, google-java-format, spring-javaformat, formatter-maven-plugin | `pom.xml`, `*.gradle`, `*.gradle.kts` |
+| **C++** | clang-tidy, cpplint, cppcheck (hook only) | clang-format, uncrustify, astyle | none |
+
+- Ruff counts as a formatter only if it has format settings or the `ruff-format` hook. Biome counts as both
+  unless its configuration turns one off. A `.clang-format` file that says `DisableFormat: true` does not count.
+- The whole repository is searched, except hidden directories, the directories in `skip_dirs` and test
+  directories (see **What Extraction Skips**). A file in a subdirectory may cover only that part of the
+  repository; `config_files` shows where each one is.
+- `false` means that no configuration was found, not that no tool is used. A tool that is only listed as a
+  dependency, or is run with its defaults from a script or a CI workflow, is not detected. Type checkers such
+  as mypy, and `.editorconfig`, are not counted.
+- `true` means that a tool is configured, not that the code passes it.
+
+The result is not used by the **Engineered Projects** filter.
+""")
+
+st.divider()
+
 # ─── Architecture ─────────────────────────────────────────────────────────────
 
 st.header("Architecture Overview")
@@ -1718,7 +1752,7 @@ module you can import on its own:
 |-------|--------|
 | Discovery | `sieve/core/discovery.py` (`discover_repos`), with `sieve/core/github_limits.py` for rate limits |
 | Engineered filter | `sieve/core/quality.py` |
-| Extraction | `sieve/core/extraction.py`, with `metrics.py`, `dependencies.py` and `detection.py` |
+| Extraction | `sieve/core/extraction.py`, with `metrics.py`, `dependencies.py`, `detection.py` and `style.py` |
 | Deduplication | `sieve/core/deduplication.py` |
 | Annotation | `sieve/models/agent_detector.py`, `characteristics.py`, `tree_worker.py` |
 | Export | `sieve/core/export.py` |
@@ -1799,6 +1833,7 @@ inside the package, so extending it means editing the source. What each change t
 | Metrics | `sieve/core/metrics.py` | Add the language to the node-type tables: `_OPERATORS`, `_OPERAND_TYPES`, `_BRANCH_NODES`, `_BRANCH_OPERATORS` and `_CASE_LABEL_NODES` (where the grammar uses a shared binary-expression node or case-label node), `_CONTROL_NODES`, `_COMMENT_TYPES`, and the statement types inside `_raw_metrics`. Without a grammar branch in `_get_tree` the metrics are all `null` |
 | Dependencies | `parse_dependencies` in `sieve/core/dependencies.py` | Add a parser for the language's manifest files; otherwise `dependencies` is empty |
 | Test-suite signal | tables in `sieve/core/detection.py` | Add file-name patterns, source extensions and runner config files; otherwise the language has no test patterns |
+| Linters and formatters | tables in `sieve/core/style.py` | Add the configuration files and pre-commit hooks of the language's tools; otherwise none are detected |
 | Search | `LANGUAGE_QUERY_MAP` in `sieve/core/discovery.py` | Needed only if GitHub's name for the language is not its lowercased name |
 
 The file-name rule for test files in `extraction.py` and the skipped-directory lists are shared by all

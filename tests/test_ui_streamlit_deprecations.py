@@ -103,9 +103,11 @@ def summary(tmp_path):
         "total_functions": 1, "total_classes": 1, "failed_repos": [],
         "repo_stats": [
             {"repo": "o/r", "stars": 100, "contributors": 5, "functions": 3, "classes": 1,
-             "test_suite_present": True, "test_confidence": 0.9, "license": "MIT"},
+             "test_suite_present": True, "test_confidence": 0.9, "age_days": 400,
+              "linter_present": True, "formatter_present": False, "license": "MIT"},
             {"repo": "o/s", "stars": 60, "contributors": None, "functions": 2, "classes": 2,
-             "test_suite_present": False, "test_confidence": 0.1, "license": "Apache-2.0"},
+             "test_suite_present": False, "test_confidence": 0.1, "age_days": None,
+              "linter_present": False, "formatter_present": False, "license": "Apache-2.0"},
         ],
         "output_paths": {"functions_jsonl": str(tmp_path / "functions.jsonl"),
                          "classes_jsonl": str(tmp_path / "classes.jsonl")},

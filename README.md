@@ -345,7 +345,7 @@ The record examples below are abbreviated. The *Record Schema* section of the Do
 
 A JSON file capturing the config (never any token), per-repo metadata and summary statistics. Share it so others can see how the corpus was built (a rerun can give a different corpus, see *Known Limitations*). The full layout, with the fields that can be `null`, is under *manifest.json Layout* on the Documentation page. It records:
 
-- `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_agent_scored`, `total_agent_score_truncated`).
+- `sieve_version`, `generated_at`, `config`, `repos` (one entry per processed repository, with the star count, age, linter and formatter configuration and other metadata as collected) and `summary` (`total_repos`, `total_functions`, `total_classes`, `total_agent_scored`, `total_agent_score_truncated`).
 - `discovery`: whether the repository search covered everything that matched, the windows it used, single days that held more than 1,000 repositories, repositories dropped because their contributors could not be fetched, and how long the run waited on rate limits.
 - `extraction`: the directory names extraction skips, how many source files that skipped, and how many JavaScript files were skipped as minified or bundled.
 

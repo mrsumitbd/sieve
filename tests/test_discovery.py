@@ -6,7 +6,7 @@ Network is not required — _build_query is a pure function.
 """
 
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch, PropertyMock
 
 import pytest
@@ -92,6 +92,7 @@ class TestDiscoverRepos:
         repo.html_url = f"https://github.com/{full_name}"
         repo.stargazers_count = stars
         repo.default_branch = "main"
+        repo.created_at = datetime(2024, 1, 1, tzinfo=timezone.utc)
         repo.pushed_at = MagicMock()
         repo.pushed_at.isoformat.return_value = "2024-06-01T00:00:00"
         repo.get_commits.return_value = [MagicMock()]

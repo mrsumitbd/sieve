@@ -48,6 +48,8 @@ class RepoMetadata:
     language: str
     collected_at: str        # ISO format timestamp
     topics: list[str]
+    created_at: Optional[str] = None   # ISO format; when the repo was created on GitHub
+    age_days: Optional[int] = None     # Whole days from created_at to collected_at
 
 
 @dataclass
@@ -351,6 +353,11 @@ def _search(
         raise
 
 
+def repo_age_days(created_at: datetime, now: datetime) -> int:
+    """Whole days from created_at to now; 0 if the local clock is behind GitHub's."""
+    return max(0, (now - created_at).days)
+
+
 def _to_metadata(
     repo: Repository,
     language: str,
@@ -398,6 +405,12 @@ def _to_metadata(
     if repo.license:
         license_spdx = repo.license.spdx_id
 
+    collected_at = datetime.now(timezone.utc)
+    # Comes with the search payload, like topics below: no extra request
+    created_at = repo.created_at
+    if created_at is not None and created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+
     logger.info(f"Discovered: {repo.full_name} ({repo.stargazers_count} stars, "
                 f"{'unknown number of' if contributor_count is None else contributor_count} contributors)")
     return RepoMetadata(
@@ -409,9 +422,11 @@ def _to_metadata(
         default_branch=repo.default_branch,
         license_spdx=license_spdx,
         language=language,
-        collected_at=datetime.now(timezone.utc).isoformat(),
+        collected_at=collected_at.isoformat(),
         # Topics come with the search payload; get_topics() would cost a request per repo
         topics=list(repo.topics),
+        created_at=created_at.isoformat() if created_at else None,
+        age_days=repo_age_days(created_at, collected_at) if created_at else None,
     )
 
 

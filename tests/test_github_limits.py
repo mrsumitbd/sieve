@@ -195,6 +195,7 @@ def _mock_repo(name):
     repo.default_branch = "main"
     repo.license = None
     repo.topics = []
+    repo.created_at = None
     repo.pushed_at = None
     repo.get_commits.return_value = [MagicMock()]
     return repo
