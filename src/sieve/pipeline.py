@@ -49,6 +49,7 @@ from sieve.core.github_limits import (
     read_quota,
     reset_time_from_exception,
 )
+from sieve.core.ai_config import detect_ai_tool_config
 from sieve.core.detection import detect_test_suite
 from sieve.core.extraction import (
     EXTRACTION_SKIP_DIRS, extract_from_repo, count_repo_contents, count_skipped_files,
@@ -188,6 +189,9 @@ def _process_repo(
             # Linter and formatter configuration, also metadata only
             style_report = detect_style_tools(clone_path, config.language)
 
+            # Configuration files of AI coding tools, also metadata only
+            ai_config_report = detect_ai_tool_config(clone_path)
+
             commit_sha = _read_commit_sha(clone_path)
 
             # Extraction with per-repo caps
@@ -238,6 +242,7 @@ def _process_repo(
                 "topics": repo_meta.topics,
                 "test_suite": test_report.to_dict(),
                 "style_tools": style_report.to_dict(),
+                "ai_tool_config": ai_config_report.to_dict(),
                 "dependencies": dependencies,
                 # Source files passed over because they sit in vendored/generated/virtualenv dirs
                 "extraction_files_skipped": files_skipped,
@@ -911,6 +916,7 @@ def run_pipeline(
                 "age_days": m["age_days"],
                 "linter_present": m["style_tools"]["linter_present"],
                 "formatter_present": m["style_tools"]["formatter_present"],
+                "ai_tool_config_present": m["ai_tool_config"]["ai_tool_config_present"],
                 "license": m.get("license_spdx") or "Unknown",
             }
             for m in repo_metadata_list

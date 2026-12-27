@@ -72,8 +72,8 @@ st.markdown("""
 **What you can do.** Build a corpus of functions, classes or both for one language, bounded by repository
 creation date, stars, contributors and, optionally, the engineered-project filter. Compare records on the
 22 structural metrics, the AST summary features and, if enabled, `agent_score`. Read each repository's
-license, topics, age, test-suite signal, linter and formatter configuration, and declared dependencies from
-`manifest.json`. The manifest also stores the configuration, the SIEVE version and the time each repository
+license, topics, age, test-suite signal, linter and formatter configuration, AI coding tool configuration
+files, and declared dependencies from `manifest.json`. The manifest also stores the configuration, the SIEVE version and the time each repository
 was collected, and every record carries the commit that was cloned, so a run can be described and repeated.
 A repeat is not guaranteed to give the same corpus (see **Known Limitations**).
 
@@ -1370,6 +1370,7 @@ present with a value of the stated type (a list or count can be empty or 0).
 | `topics` | list[str] | no | GitHub topics (may be empty) |
 | `test_suite` | object | no | Result of the test-suite heuristic: `test_suite_present` (bool), `confidence` (`high`, `medium`, `low` or `none`), `has_test_directory`, `has_test_files`, `has_test_config`, `has_ci_test_invocation` (bool each), `test_file_count` (int), `test_directories_found` and `test_config_files_found` (lists of str). See **How Test Suite Detection Works** |
 | `style_tools` | object | no | Linters and formatters the repository is configured to use: `linter_present`, `formatter_present` (bool each), `linters`, `formatters` (sorted lists of tool names) and `config_files` (sorted list of the paths that configure them). See **How Linter and Formatter Detection Works** |
+| `ai_tool_config` | object | no | Configuration files of AI coding tools in the repository: `ai_tool_config_present` (bool), `tools` (sorted list of names) and `config_files` (sorted list of the paths found; a directory ends in `/`). It does not show that any code is AI-written. See **How AI Tool Configuration Detection Works** |
 | `dependencies` | list[object] | no | Direct dependencies, each `{name: str, version: str or null, kind: str}`; see **Dependency Graph** |
 | `extraction_files_skipped` | int | no | Source files of the language inside skipped directories |
 | `extraction_minified_files_skipped` | int | no | JavaScript files skipped as minified or bundled; 0 for other languages |
@@ -1787,6 +1788,49 @@ The result is not used by the **Engineered Projects** filter.
 
 st.divider()
 
+# ─── How AI Tool Configuration Detection Works ────────────────────────────────
+
+st.header("How AI Tool Configuration Detection Works")
+st.markdown("""
+SIEVE records whether each repository holds configuration files of AI coding tools (the `ai_tool_config`
+field of the repository metadata). It checks names only, in the commit that was cloned, and is the same for
+every language.
+
+| Reported as | Files | Directories |
+|---|---|---|
+| `agents.md` (shared by many tools) | `AGENTS.md` | `.agents/` |
+| `claude-code` | `CLAUDE.md` | `.claude/` |
+| `codex` | `AGENTS.override.md` | `.codex/` |
+| `cursor` | `.cursorrules` | `.cursor/` |
+| `github-copilot` | `.github/copilot-instructions.md` | `.github/instructions/`, `.github/agents/`, `.github/skills/` |
+| `gemini` | `GEMINI.md` | `.gemini/` |
+| `windsurf` | `.windsurfrules` | `.windsurf/` |
+| `devin` | | `.devin/` |
+| `cline` | `.clinerules` | `.clinerules/`, `.cline/` |
+| `roo-code` | `.roorules` | `.roo/` |
+| `aider` | `.aider.conf.yml` | |
+| `kiro` | | `.kiro/` |
+| `junie` | | `.junie/` |
+
+- `true` means that such a file is present, **not that any code in the repository is AI-written**. For a
+  per-record estimate see **Agent-Authored Code Score**, which does not use this field.
+- `false` does not mean that no AI tool was used. Many projects never commit these files or list them in
+  `.gitignore`, some tools need none, and files that were removed before the cloned commit are not seen.
+- The files say nothing about when a tool was first used: code written before they were added is in the
+  same repository.
+- Names must match exactly, including upper and lower case, because a file called `agents.md` is often
+  ordinary documentation. A project that ships such files as templates also counts; `config_files` shows
+  where each one is.
+- The whole repository is searched, except the directories in `skip_dirs`, test directories (see **What
+  Extraction Skips**) and other hidden directories. The `.github` paths count only at the repository root.
+- Files shared with other uses, such as `.mcp.json` and `CONVENTIONS.md`, are not counted.
+
+The result is recorded only. It does not filter repositories, and the **Engineered Projects** filter does not
+use it.
+""")
+
+st.divider()
+
 # ─── Architecture ─────────────────────────────────────────────────────────────
 
 st.header("Architecture Overview")
@@ -1805,7 +1849,7 @@ module you can import on its own:
 |-------|--------|
 | Discovery | `sieve/core/discovery.py` (`discover_repos`), with `sieve/core/github_limits.py` for rate limits |
 | Engineered filter | `sieve/core/quality.py` |
-| Extraction | `sieve/core/extraction.py`, with `metrics.py`, `dependencies.py`, `detection.py` and `style.py` |
+| Extraction | `sieve/core/extraction.py`, with `metrics.py`, `dependencies.py`, `detection.py`, `style.py` and `ai_config.py` |
 | Deduplication | `sieve/core/deduplication.py` |
 | Annotation | `sieve/models/agent_detector.py`, `characteristics.py`, `tree_worker.py` |
 | Export | `sieve/core/export.py` |

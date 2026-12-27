@@ -437,10 +437,10 @@ class TestUnknownCountInTheUI:
             "repo_stats": [
                 {"repo": "o/big", "stars": 10, "contributors": None, "functions": 2, "classes": 0,
                  "test_suite_present": True, "test_confidence": 0.9, "age_days": 400,
-              "linter_present": True, "formatter_present": False, "license": "MIT"},
+              "linter_present": True, "formatter_present": False, "ai_tool_config_present": True, "license": "MIT"},
                 {"repo": "o/small", "stars": 20, "contributors": 5, "functions": 1, "classes": 0,
                  "test_suite_present": False, "test_confidence": 0.1, "age_days": None,
-              "linter_present": False, "formatter_present": False, "license": "MIT"},
+              "linter_present": False, "formatter_present": False, "ai_tool_config_present": False, "license": "MIT"},
             ],
         }
         at.run()
@@ -453,6 +453,7 @@ class TestUnknownCountInTheUI:
         assert str(shown[0]["Age (days)"].tolist()[0]) == "400"
         assert shown[0]["Has Linter"].tolist() == [True, False]
         assert shown[0]["Has Formatter"].tolist() == [False, False]
+        assert shown[0]["Has AI Tool Config"].tolist() == [True, False]
 
 
 # ─── 4. The manifest's discovery block ────────────────────────────────────────
